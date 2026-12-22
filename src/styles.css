@@ -1,0 +1,260 @@
+:root {
+  --ink: #063a63;
+  --haze: #cfe2e8;
+  /* A tile's outline, and the outline once lit. */
+  --tile-line: #5f8799;
+  --accent: #0079c2;
+  /* Object diameter in the intro. Mirrors INTRO_H, INTRO_W and INTRO_DISTANCE in Scene.tsx. */
+  --gem: calc(min(36svh, 56vw) / 5);
+  /* Titles, and everything else. --title-fit evens out how wide each title font runs. */
+  --font-title: 'Michroma', system-ui, sans-serif;
+  --font-text: 'Sora Variable', system-ui, sans-serif;
+  --title-weight: 400;
+  --title-fit: 1;
+  font-family: var(--font-text);
+  color: var(--ink);
+  background: var(--haze);
+}
+
+/* Font pairs to compare during development. See fontPreview.ts. */
+[data-fonts='2'] { --font-title: 'Oxanium Variable', sans-serif; --font-text: 'Exo 2 Variable', sans-serif; --title-weight: 600; --title-fit: 1.3; }
+[data-fonts='3'] { --font-title: 'Unbounded Variable', sans-serif; --font-text: 'Outfit Variable', sans-serif; --title-weight: 500; --title-fit: 1.1; }
+
+* { box-sizing: border-box; margin: 0; }
+html { overflow-x: hidden; }
+html[data-locked='true'] { overflow: hidden; }
+body { background: var(--haze); }
+/* As wide as the window with its scrollbar, so nothing jumps when the scrollbar appears. */
+.journey { position: relative; width: 100vw; height: 100svh; overflow: hidden; }
+.journey[data-open='false'] { touch-action: pinch-zoom; }
+/* The scene fades into the website once that is open. */
+.journey::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 22%;
+  background: linear-gradient(transparent, var(--haze));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s;
+}
+.journey[data-open='true']::after { opacity: 1; }
+.journey .controls, .journey .start { z-index: 1; }
+.stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.7s ease-out; }
+.stage[data-ready='true'], .stage:has(.fallback) { opacity: 1; }
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- Intro ---------- */
+/* Title, object and button share one centre line. The title rests above the object. */
+.welcome {
+  position: absolute;
+  inset: auto 0 calc(50% + var(--gem) / 2 + clamp(1.5rem, 8svh, 5.5rem));
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: none;
+  transition: opacity 0.6s ease-out;
+}
+main:not([data-phase='idle']) .welcome { opacity: 0; }
+.greeting {
+  display: block;
+  margin-bottom: 1.1em;
+  font-size: clamp(0.875rem, 0.75rem + 0.5vw, 1.25rem);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em; /* balances the space after the last letter */
+}
+.name {
+  display: block;
+  font-family: var(--font-title);
+  font-size: calc(min(3.9vw, 9svh, 4.25rem) * var(--title-fit));
+  font-weight: var(--title-weight);
+  line-height: 1.25;
+}
+@media (max-width: 44rem) and (orientation: portrait) {
+  .name { font-size: calc(min(6.4vw, 3rem) * var(--title-fit)); }
+  .name span { display: block; }
+}
+
+.object {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(calc(var(--gem) * 1.6), 6rem);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* Same place, height, corners and outline as the arrow button that takes over from it. */
+.start {
+  position: absolute;
+  bottom: max(1.75rem, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  height: 3.25rem;
+  padding: 0 2.75rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.65rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-transform: uppercase;
+  transition: background 0.25s, opacity 0.25s;
+  animation: appear 0.7s ease-out both;
+}
+@keyframes appear { from { opacity: 0; } }
+/* The same quiet invitation as the next tile: an outline that spreads, then rests. */
+.start::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--ink);
+  border-radius: inherit;
+  opacity: 0;
+  animation: invite 4.5s 1.5s ease-out infinite;
+}
+@keyframes invite {
+  0% { inset: -1px; border-radius: 0.65rem; opacity: 0.6; }
+  22%, 100% { inset: -10px; border-radius: 1.2rem; opacity: 0; }
+}
+.start:hover, .start:focus-visible { background: rgb(255 255 255 / 0.4); }
+.start:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.start:disabled { cursor: default; opacity: 0; animation: none; }
+.start:disabled::after { animation: none; }
+
+/* ---------- Journey ---------- */
+.controls {
+  position: absolute;
+  bottom: max(1.75rem, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 0.75rem;
+  outline: none;
+  animation: arrive 0.5s ease-out both;
+}
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.controls button {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  /* The corner of a tile: SLAB_RADIUS / SLAB_SIZE in sim.ts. */
+  border-radius: 20%;
+  border: 1px solid var(--tile-line);
+  transition: border-color 0.2s, color 0.2s;
+}
+.controls button:hover { border-color: var(--accent); color: var(--accent); }
+.controls button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Quiet on purpose: there for who wants it. */
+.skip {
+  position: absolute;
+  z-index: 1;
+  top: max(0.6rem, env(safe-area-inset-top));
+  right: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+  transition: color 0.2s;
+}
+.skip svg { width: 1rem; height: 1rem; }
+.skip:hover { color: var(--accent); }
+.skip:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 0.3rem; }
+
+/* What this tile says. Sits in the space the camera leaves above the path. */
+.story {
+  position: absolute;
+  inset: clamp(1.5rem, 9svh, 6rem) 1.25rem auto;
+  max-width: 44rem;
+  margin-inline: auto;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.story > * { animation: arrive 0.5s ease-out both; }
+.story > :nth-child(2) { animation-delay: 0.08s; }
+.story > :nth-child(n + 3) { animation-delay: 0.22s; }
+.story[data-moving='true'] { opacity: 0; }
+.story[data-moving='true'] * { pointer-events: none; }
+.story h2 {
+  font-family: var(--font-title);
+  font-size: calc(clamp(1.2rem, 0.9rem + 1.5vw, 2.1rem) * var(--title-fit));
+  font-weight: var(--title-weight);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.story p { margin: 0.85rem auto 0; max-width: 34rem; font-size: clamp(1rem, 0.95rem + 0.25vw, 1.15rem); line-height: 1.55; text-wrap: pretty; }
+
+.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 1.5rem; }
+/* Every box in the story looks like the arrow button: a thin outline, no fill. */
+.choices button, .send button, .send a {
+  min-height: 2.75rem;
+  padding: 0.6rem 1.15rem;
+  border: 1px solid var(--tile-line);
+  border-radius: 0.65rem;
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+.choices button:hover, .choices button:focus-visible, .send button:hover, .send a:hover { border-color: var(--accent); color: var(--accent); }
+.choices button:focus-visible, .send :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* One above the other, like the two roads they lead to. */
+.roads { display: grid; gap: 0.6rem; max-width: 34rem; margin: 1.25rem auto 0; }
+.roads button { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 1rem; text-align: left; }
+.roads svg { grid-row: span 2; }
+.roads .up { rotate: -90deg; }
+.roads .down { rotate: 90deg; }
+.roads strong { font-weight: 600; }
+.roads small { font-size: 0.9rem; font-weight: 400; line-height: 1.4; }
+
+.draft, .send textarea {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  margin: 1.25rem auto 0;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--tile-line);
+  border-radius: 0.65rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.55;
+  text-align: left;
+}
+.send textarea { resize: none; field-sizing: content; min-height: 6.6rem; max-height: 24svh; pointer-events: auto; }
+.send a { display: inline-flex; align-items: center; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 0.85rem; }
+.send textarea:hover { border-color: var(--accent); }
+
+@media (max-height: 44rem) {
+  .story { top: 1.25rem; }
+  .story p { margin-top: 0.5rem; line-height: 1.45; }
+  .choices, .roads, .draft, .send textarea { margin-top: 0.8rem; }
+  .send textarea { min-height: 4.5rem; }
+}
+
+.fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 2rem; text-align: center; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .start, .start::after { animation: none; }
+  .controls, .story > * { animation: none; }
+}
