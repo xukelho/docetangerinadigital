@@ -3,9 +3,7 @@ import { COLUMNS, PATH, column } from './path'
 import { Site } from './Site'
 import { Story } from './Story'
 import { followScroll, forward } from './scroll'
-import { advance, chooseRoute, continueJourney, markReady, sim, skip, start, useView } from './scene/sim'
-import type { TownControls } from './scene/pedorido/Town'
-import { adjust, defaults, getSettings, setDistance } from './scene/pedorido/settings'
+import { advance, chooseRoute, tick, reducedMotion, markReady, sim, skip, start, useView } from './scene/sim'
 import { Wire } from './site/Wire'
 import { world } from './site/figures'
 
@@ -41,15 +39,12 @@ export default function App() {
   /** While the journey runs, scrolling moves along the road instead of down the page. */
   const locked = !skipped && !ended
   const controls = useRef<HTMLDivElement>(null)
-  const town = useRef<TownControls>(null)
   const [softwareTown, setSoftwareTown] = useState(false)
 
   useLayoutEffect(() => {
     document.documentElement.dataset.locked = String(locked)
   }, [locked])
-  useEffect(() => {
-    if (phase !== 'town') return followScroll(locked)
-  }, [locked, phase])
+  useEffect(() => followScroll(locked), [locked])
 
   // A link to a part of the website opens it there.
   useEffect(() => {
@@ -71,7 +66,6 @@ export default function App() {
     if (!locked) return
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
-      if (phase === 'town') return
       if (e.target instanceof HTMLTextAreaElement) return
       const split = sim.phase === 'playing' && PATH[sim.index].asks === 'route'
       const space = e.key === ' ' && !(e.target instanceof HTMLButtonElement)
@@ -83,7 +77,7 @@ export default function App() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [locked, phase])
+  }, [locked])
 
   // Keep keyboard focus in the page when a button that was used goes away.
   useEffect(() => {
@@ -91,10 +85,6 @@ export default function App() {
   }, [phase, index, moving])
 
   const hover = (v: number) => () => void (sim.hoverTarget = v)
-  const resetView = () => {
-    adjust({ cameraDistanceM: defaults.cameraDistanceM, cameraHeightM: defaults.cameraHeightM })
-    town.current?.reset()
-  }
   const begin = () => {
     sim.hoverTarget = 0
     start()
@@ -102,18 +92,17 @@ export default function App() {
 
   return (
     <>
-    <main className="journey" data-phase={phase} data-open={!locked}>
+    <main className="journey" data-phase={phase} data-open={!locked} data-reveal={phase === 'playing' && !!stop.milestone}>
       <div className="stage" data-ready={ready}>
         <Suspense fallback={null}>
           {softwareTown ? (
-            phase === 'town' ? <SoftwareTown controls={town} /> : <Wire tint="cool" figure={world} />
+            <SoftwareJourney />
           ) : (
             <SceneBoundary onFailure={() => {
               setSoftwareTown(true)
               markReady()
-              if (phase !== 'idle' && phase !== 'town') skip()
             }}>
-              <Scene town={phase === 'town'} controls={town} />
+              <Scene started={phase !== 'idle'} />
             </SceneBoundary>
           )}
         </Suspense>
@@ -126,7 +115,7 @@ export default function App() {
         </span>
       </h1>
 
-      {ready && phase !== 'playing' && phase !== 'town' && (
+      {ready && phase !== 'playing' && (
         <>
           {/* The object starts it too. The button below is the one for keyboards and screen readers. */}
           <div className="object" aria-hidden onClick={begin} onPointerEnter={hover(1)} onPointerLeave={hover(0)} />
@@ -144,30 +133,12 @@ export default function App() {
         </>
       )}
 
-      {phase === 'town' && (
-        <section className="town" aria-label="3D view of Pedorido from Rio Mau, at the confluence of the Douro and Arda rivers">
-          <div className="place">
-            <h2>Pedorido</h2>
-            <p>View from Rio Mau</p>
-          </div>
-          <div className="map-tools" role="group" aria-label="Map controls">
-            <button title="Zoom in" aria-label="Zoom in" onClick={() => setDistance(getSettings().cameraDistanceM * .8)}>
-              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16M12 4v16" /></svg>
-            </button>
-            <button title="Zoom out" aria-label="Zoom out" onClick={() => setDistance(getSettings().cameraDistanceM * 1.25)}>
-              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16" /></svg>
-            </button>
-            <button title="Reset view" aria-label="Reset view" onClick={resetView}>
-              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></svg>
-            </button>
-          </div>
-          <button className="continue" onClick={softwareTown ? toSite : continueJourney}>Continue <Arrow /></button>
-          <div className="map-credit">
+      {phase === 'playing' && stop.milestone && (
+        <div key={index} className="map-credit" data-final={!stop.next.length}>
             <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>{' · '}
             <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' · '}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{' · EU-DEM'}
-          </div>
-        </section>
+        </div>
       )}
 
       {!ended && (
@@ -200,4 +171,37 @@ export default function App() {
     <Site locked={locked} />
     </>
   )
+}
+
+// Keep the journey clock independent of the lazy map and its raster worker.
+function SoftwareJourney() {
+  const { phase } = useView()
+  const ball = useRef<HTMLDivElement>(null)
+  const road = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let last = performance.now(), frame = 0
+    const draw = (now: number) => {
+      tick((now - last) / 1000)
+      last = now
+      if (road.current && ball.current) {
+        const t = Math.max(0, sim.hopT)
+        const step = PATH[sim.index].step + (PATH[sim.next].step - PATH[sim.index].step) * t
+        road.current.style.transform = 'translateX(' + (-step * 100) + '%)'
+        ball.current.style.transform = 'translateY(' + (reducedMotion() ? 0 : -65 * Math.sin(Math.PI * t)) + '%)'
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return <>
+    {phase !== 'idle' && <Suspense fallback={null}><SoftwareTown /></Suspense>}
+    {phase === 'playing' && (
+      <div className="software-road" ref={road} aria-hidden>
+        {PATH.filter((stop, i) => stop.step === i).map(stop =>
+          <span key={stop.step} data-milestone={!!stop.milestone} style={{ left: stop.step * 100 + '%' }} />)}
+      </div>
+    )}
+    <div className="software-ball" ref={ball}><Wire tint="cool" figure={world} /></div>
+  </>
 }

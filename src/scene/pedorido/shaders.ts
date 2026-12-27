@@ -113,10 +113,29 @@ export const inkFragment = /* glsl */ `
   }
 `
 
+// Only reveal the model inside the expanding front. Leave a light wash
+// behind the journey copy so the hills never compete with the text.
+export const pulseFragment = /* glsl */ `
+  uniform vec4 pulse;
+  uniform vec2 resolution;
+  uniform float ratio;
+  float front() {
+    vec2 p = vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y) / ratio;
+    return distance(p, pulse.xy) - pulse.z;
+  }
+`
+
 export const paperFragment = /* glsl */ `
+  ${pulseFragment}
   uniform sampler2D paper;
   varying vec2 coord;
   void main() {
-    gl_FragColor = vec4(vec3(texture2D(paper, coord).r), 1.);
+    if (pulse.w <= 0.) discard;
+    float d = front();
+    float wash = smoothstep(.44, .85, coord.y) * .83;
+    float value = mix(texture2D(paper, coord).r, 1., wash);
+    float ring = 1. - smoothstep(.55, 2., abs(d));
+    vec3 color = mix(vec3(value), vec3(.85, .47, .34), ring);
+    gl_FragColor = vec4(color, pulse.w * (1. - smoothstep(-24., 24., d)));
   }
 `

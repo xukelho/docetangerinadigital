@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { pulseFragment } from './shaders'
 export const particleSize = 3.5
 
 // Downstream cross-sections [east, south, half-width] in local metres.
@@ -84,8 +85,7 @@ export const particleVertex = /* glsl */ `
 
 export const particleFragment = /* glsl */ `
   uniform sampler2D paper;
-  uniform vec2 resolution;
-  uniform float ratio;
+  ${pulseFragment}
   uniform float particleSize;
   varying float opacity;
   void main() {
@@ -93,6 +93,6 @@ export const particleFragment = /* glsl */ `
     vec2 p = abs(gl_PointCoord - 0.5) * (particleSize + 2.);
     float d = max(min(p.x, p.y) - .5, max(p.x, p.y) - particleSize * .5);
     float alpha = clamp(.5 - d * ratio, 0., 1.);
-    gl_FragColor = vec4(vec3(.69), water * alpha * opacity);
+    gl_FragColor = vec4(vec3(.69), water * alpha * opacity * pulse.w * (1. - smoothstep(-24., 24., front())));
   }
 `

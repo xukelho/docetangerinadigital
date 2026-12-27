@@ -1,7 +1,6 @@
 import { MathUtils, PerspectiveCamera, Vector2, Vector3 } from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import survey from './map.json'
-import { adjust, distanceRange, getSettings, heightRange, subscribe, type Settings } from './settings'
+import type { Settings } from './settings'
 
 // Local metres east and south. Pick the deck nearest the original Rio Mau eye.
 const rioMau = new Vector2(248, -472)
@@ -33,47 +32,4 @@ export function resizeView(camera: PerspectiveCamera, aspect: number) {
   const churchFov = MathUtils.radToDeg(2 * Math.atan(.82 / aspect))
   camera.fov = MathUtils.clamp(Math.max(48 * Math.pow((1400 / 850) / aspect, .36), churchFov), 46, 77)
   camera.updateProjectionMatrix()
-}
-
-export function bindView(camera: PerspectiveCamera, element: HTMLElement, invalidate: () => void) {
-  const orbit = new OrbitControls(camera, element)
-  orbit.enablePan = false
-  orbit.minDistance = distanceRange.min
-  orbit.maxDistance = distanceRange.max
-  orbit.minAzimuthAngle = 2.35
-  orbit.maxAzimuthAngle = 3.65
-  orbit.rotateSpeed = .32
-  let angle = bearing
-  let syncing = false
-
-  function sync() {
-    syncing = true
-    positionView(camera, orbit.target, getSettings(), angle)
-    orbit.update()
-    syncing = false
-    invalidate()
-  }
-  function navigate() {
-    if (syncing) return
-    angle = orbit.getAzimuthalAngle()
-    const { cameraDistanceM, cameraHeightM } = getSettings()
-    const distance = Math.round(orbit.getDistance())
-    // Zoom changes only range. Vertical drags change only eye height.
-    const height = distance !== cameraDistanceM ? cameraHeightM :
-      MathUtils.clamp(Math.round(camera.position.y), heightRange.min, heightRange.max)
-    if (distance !== cameraDistanceM || height !== cameraHeightM) {
-      adjust({ cameraDistanceM: distance, cameraHeightM: height })
-    } else sync()
-  }
-  sync()
-  orbit.addEventListener('change', navigate)
-  const unsubscribe = subscribe(sync)
-  return {
-    reset() { angle = bearing; sync() },
-    dispose() {
-      unsubscribe()
-      orbit.removeEventListener('change', navigate)
-      orbit.dispose()
-    },
-  }
 }

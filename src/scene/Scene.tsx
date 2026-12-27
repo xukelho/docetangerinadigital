@@ -1,5 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type Ref } from 'react'
-import type { TownControls } from './pedorido/Town'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { END_X, FORK, PATH, SPREAD } from '../path'
@@ -105,7 +104,7 @@ function Rig() {
   return null
 }
 
-export default function Scene({ town, controls }: { town: boolean; controls: Ref<TownControls> }) {
+export default function Scene({ started }: { started: boolean }) {
   // Rests while the visitor is further down the page.
   const [seen, setSeen] = useState(true)
   useEffect(() => {
@@ -126,19 +125,14 @@ export default function Scene({ town, controls }: { town: boolean; controls: Ref
         if (import.meta.env.DEV) Object.assign(window, { __three: state })
       }}
     >
-      {town ? (
-        <Suspense fallback={null}><Town controls={controls} /></Suspense>
-      ) : (
-        <>
-          <Rig />
-          <color attach="background" args={[PALETTE.haze]} />
-          <Backdrop />
-          <Platforms />
-          <Fog />
-          <Voxels />
-          <Gem />
-        </>
-      )}
+      <Rig />
+      <color attach="background" args={[PALETTE.haze]} />
+      <Backdrop />
+      {started && <Suspense fallback={null}><Town /></Suspense>}
+      <Platforms />
+      <Fog />
+      <Voxels />
+      <Gem />
     </Canvas>
   )
 }

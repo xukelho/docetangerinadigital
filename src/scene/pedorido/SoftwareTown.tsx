@@ -1,10 +1,10 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { reducedMotion } from '../sim'
-import type { TownControls } from './Town'
+import { createPulse } from './pulse'
 import { particleSize, riverParticles } from './current'
-import { getSettings, visibilityAt } from './settings'
-import { bindView, center, resizeView } from './view'
+import { defaults, visibilityAt } from './settings'
+import { positionView, center, resizeView } from './view'
 import RasterWorker from './raster.worker.ts?worker&inline'
 import type { ViewRequest } from './raster.worker'
 import reliefUrl from './relief.bin?url'
@@ -24,18 +24,19 @@ async function readBanks() {
 
 // Without WebGL, draw the model on a worker and animate particles underneath.
 // Keep at most one render in flight, then render the final pose at full size.
-export default function SoftwareTown({ controls }: { controls: Ref<TownControls> }) {
+export default function SoftwareTown() {
   const water = useRef<HTMLCanvasElement>(null)
   const map = useRef<HTMLCanvasElement>(null)
-  const view = useRef<ReturnType<typeof bindView> | null>(null)
   const [status, setStatus] = useState('Drawing Pedorido…')
-  useImperativeHandle(controls, () => ({ reset: () => view.current?.reset() }), [])
 
   useEffect(() => {
     const canvas = map.current!
+    const layer = canvas.parentElement!
+    const reveal = createPulse()
     const ctx = water.current!.getContext('2d')!
     const worker = new RasterWorker()
     const camera = new PerspectiveCamera(48, 1, 2, 8900)
+    positionView(camera, new Vector3(), defaults)
     const pending = camera.clone(), shown = camera.clone()
     const point = new Vector3()
     const { geometry, update } = riverParticles()
@@ -47,6 +48,11 @@ export default function SoftwareTown({ controls }: { controls: Ref<TownControls>
       frame = 0
       if (!visible || !radius) return
       const { clientWidth: w, clientHeight: h } = canvas
+      frame = requestAnimationFrame(particles)
+      const pulse = reveal(w, h, w * .5, h * .7)
+      layer.style.opacity = String(pulse.w)
+      if (!pulse.w) return
+      layer.style.setProperty('--radius', pulse.z + 'px')
       if (last && !reducedMotion()) update(Math.min((ms - last) / 1000, .1))
       last = ms
       ctx.clearRect(0, 0, w, h)
@@ -62,7 +68,6 @@ export default function SoftwareTown({ controls }: { controls: Ref<TownControls>
         ctx.fillRect(x - particleSize / 2, y - .5, particleSize, 1)
         ctx.fillRect(x - .5, y - particleSize / 2, 1, particleSize)
       }
-      if (!reducedMotion()) frame = requestAnimationFrame(particles)
     }
 
     function request() {
@@ -75,7 +80,7 @@ export default function SoftwareTown({ controls }: { controls: Ref<TownControls>
       resizeView(camera, w / h)
       pending.copy(camera)
       const { near, matrixWorld, matrixWorldInverse, projectionMatrix } = camera
-      const values = getSettings()
+      const values = defaults
       pendingRadius = values.drawRadiusM
       worker.postMessage({
         width: Math.round(w * scale), height: Math.round(h * scale), scale,
@@ -121,7 +126,6 @@ export default function SoftwareTown({ controls }: { controls: Ref<TownControls>
       request()
     }).catch(onFailure)
 
-    view.current = bindView(camera, canvas.parentElement!, invalidate)
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
       if (visible) {
@@ -141,8 +145,6 @@ export default function SoftwareTown({ controls }: { controls: Ref<TownControls>
     return () => {
       controller.abort()
       worker.terminate()
-      view.current?.dispose()
-      view.current = null
       cancelAnimationFrame(frame)
       clearTimeout(timer)
       observer.disconnect()
