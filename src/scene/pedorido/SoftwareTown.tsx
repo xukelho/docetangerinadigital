@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { reducedMotion } from '../sim'
 import type { TownControls } from './Town'
 import { particleSize, riverParticles } from './current'
-import { getSettings } from './settings'
+import { getSettings, visibilityAt } from './settings'
 import { bindView, center, resizeView } from './view'
 import RasterWorker from './raster.worker.ts?worker&inline'
 import type { ViewRequest } from './raster.worker'
@@ -53,11 +53,12 @@ export default function SoftwareTown({ controls }: { controls: Ref<TownControls>
       ctx.fillStyle = '#b0b0b0'
       for (let i = 0; i < position.count; i++) {
         point.fromBufferAttribute(position, i)
-        if ((point.x - center.x) ** 2 + (point.z - center.y) ** 2 > radius ** 2) continue
+        const visibility = visibilityAt(Math.hypot(point.x - center.x, point.z - center.y), radius)
+        if (!visibility) continue
         point.project(shown)
         if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue
         const x = (1 + point.x) * w / 2, y = (1 - point.y) * h / 2
-        ctx.globalAlpha = fade.getX(i)
+        ctx.globalAlpha = fade.getX(i) * visibility
         ctx.fillRect(x - particleSize / 2, y - .5, particleSize, 1)
         ctx.fillRect(x - .5, y - particleSize / 2, 1, particleSize)
       }

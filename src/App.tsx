@@ -5,7 +5,6 @@ import { Story } from './Story'
 import { followScroll, forward } from './scroll'
 import { advance, chooseRoute, continueJourney, markReady, sim, skip, start, useView } from './scene/sim'
 import type { TownControls } from './scene/pedorido/Town'
-import { SceneSettings } from './scene/pedorido/SceneSettings'
 import { adjust, defaults, getSettings, setDistance } from './scene/pedorido/settings'
 import { Wire } from './site/Wire'
 import { world } from './site/figures'
@@ -151,7 +150,6 @@ export default function App() {
             <h2>Pedorido</h2>
             <p>View from Rio Mau</p>
           </div>
-          <SceneSettings resetView={resetView} />
           <div className="map-tools" role="group" aria-label="Map controls">
             <button title="Zoom in" aria-label="Zoom in" onClick={() => setDistance(getSettings().cameraDistanceM * .8)}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16M12 4v16" /></svg>

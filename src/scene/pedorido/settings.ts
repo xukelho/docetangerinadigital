@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react'
 
 export const defaults = {
   cameraDistanceM: 300,
-  cameraHeightM: 70,
-  heightScale: 1,
-  drawRadiusM: 2500,
-  structureDetail: 1,
+  cameraHeightM: 130,
+  heightScale: 1.35,
+  drawRadiusM: 1000,
+  structureDetail: 4,
 }
 
 export const distanceRange = { min: 205, max: 725 }
@@ -32,4 +32,10 @@ export function setDistance(metres: number) {
   const { min, max } = distanceRange
   const cameraDistanceM = Math.max(min, Math.min(max, Math.round(metres)))
   if (cameraDistanceM !== settings.cameraDistanceM) adjust({ cameraDistanceM })
+}
+
+// Full opacity through the draw radius, then ease out over another half radius.
+export function visibilityAt(distance: number, radius: number) {
+  const t = Math.min(1, Math.max(0, (distance - radius) / (.5 * radius)))
+  return 1 - t * t * (3 - 2 * t)
 }

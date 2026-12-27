@@ -6,13 +6,12 @@ near Igreja Matriz de Pedorido. Water is at zero.
 
 ## Tuning the view
 
-After Start, open Scene settings. Copy values exports JSON matching the
-defaults in `settings.ts`. Adjustments last until page reload.
+The settings panel is hidden. The defaults in `settings.ts` set the camera
+300 m from the bridge midpoint and 130 m above the water, with 1.35× terrain
+relief and level 4 structures. Zoom, orbit and reset remain available.
 
-- The camera starts 300 m from the deck midpoint and 70 m above water.
-- Height-map intensity multiplies elevations. The deck and building
-  foundations follow the terrain. At 1× the original elevations are preserved.
-- Draw radius is horizontal distance from the bridge midpoint, initially 2500 m.
+- The scene is fully visible within 1,000 m of the bridge midpoint. A smooth
+  radial fade reaches zero opacity at 1,500 m, including outlines and particles.
 - Level 1 preserves the original blocks. Level 2 adds roof forms and bridge
   curbs and pier caps. Level 3 adds windows, doors and railings. Level 4
   adds window projections, bridge beams and road markings. These details

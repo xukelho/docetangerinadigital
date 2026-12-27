@@ -78,7 +78,7 @@ export const particleVertex = /* glsl */ `
   void main() {
     gl_Position = viewProjection * vec4(position, 1.);
     gl_PointSize = (particleSize + 2.) * ratio;
-    opacity = distance(position.xz, center) <= drawRadius ? fade : 0.;
+    opacity = fade * (1. - smoothstep(drawRadius, 1.5 * drawRadius, distance(position.xz, center)));
   }
 `
 

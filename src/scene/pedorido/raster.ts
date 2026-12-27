@@ -1,6 +1,6 @@
 import type { BufferGeometry, PerspectiveCamera } from 'three'
 import survey from './map.json'
-import type { Settings } from './settings'
+import { visibilityAt, type Settings } from './settings'
 import { center } from './view'
 
 export type Lens = Pick<PerspectiveCamera, 'near' | 'projectionMatrix' | 'matrixWorld' | 'matrixWorldInverse'>
@@ -12,6 +12,7 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
   const size = width * height
   const depth = new Float32Array(size)
   const surface = new Uint8Array(size)
+  const visibility = new Uint8ClampedArray(size)
   const elevation = new Float32Array(size)
   const [left, top, stride, rows] = survey.mask
   const road = 254
@@ -27,7 +28,7 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
     if (projected.length < xyz.length) projected = new Float32Array(xyz.length)
     const p = projected
     const end = index ? xyz.length : count * 3
-    const extent = (values.drawRadiusM + 32) ** 2
+    const extent = (1.5 * values.drawRadiusM + 32) ** 2
 
     for (let i = 0; i < end; i += 3) {
       const x = xyz[i], z = xyz[i + 2]
@@ -78,7 +79,7 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
 
   function classify(camera: Lens, f: number, radius: number) {
     const m = camera.matrixWorld.elements
-    const radius2 = radius * radius
+    const radius2 = (1.5 * radius) ** 2
     for (let y = 0, i = 0; y < height; y++) {
       const v = (height * .5 - y - .5) / f
       for (let x = 0; x < width; x++, i++) {
@@ -87,10 +88,12 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
         const d = 1 / depth[i]
         const east = m[12] + d * (u * m[0] + v * m[4] - m[8])
         const south = m[14] + d * (u * m[2] + v * m[6] - m[10])
-        if ((east - center.x) ** 2 + (south - center.y) ** 2 > radius2) {
+        const r2 = (east - center.x) ** 2 + (south - center.y) ** 2
+        if (r2 >= radius2) {
           surface[i] = 0
           continue
         }
+        visibility[i] = r2 <= radius * radius ? 255 : 255 * visibilityAt(Math.sqrt(r2), radius)
         if (surface[i] !== 1) continue
         depth[i] = Math.sqrt(d)
         elevation[i] = m[13] + d * (u * m[1] + v * m[5] - m[9])
@@ -148,10 +151,19 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
     frame: ImageData, scale: number) => {
     depth.fill(0)
     surface.fill(0)
+    visibility.fill(0)
     const f = camera.projectionMatrix.elements[5] * height * .5
     mesh(terrain, terrain.index!.count, camera, f, values)
     mesh(blocks, blocks.drawRange.count, camera, f, values)
     classify(camera, f, values.drawRadiusM)
-    ink(frame.data, scale)
+    const out = frame.data
+    ink(out, scale)
+    // Composite after outlining so the outer boundary leaves no black ring.
+    for (let i = 0; i < size; i++) {
+      const j = i * 4
+      if (visibility[i] === 255 || out[j] === 255) continue
+      const alpha = Math.max(visibility[i], visibility[i + 1] ?? 0, visibility[i + width] ?? 0)
+      out[j] = out[j + 1] = out[j + 2] = 255 - (255 - out[j]) * alpha / 255
+    }
   }
 }
