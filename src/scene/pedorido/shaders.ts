@@ -26,6 +26,7 @@ export const terrainFragment = /* glsl */ `
   uniform sampler2D banks;
   uniform vec4 bounds;
   uniform float samplesPerPixel;
+  uniform float outline;
   varying vec3 world;
   varying float distanceToEye;
   float gradient(float v) {
@@ -50,7 +51,7 @@ export const terrainFragment = /* glsl */ `
     ) * (255. / 18.);
     float width = length(vec2(dot(normal, dFdx(world.xz)), dot(normal, dFdy(world.xz))));
     float aa = clamp(width * .55, .05, 2.);
-    float stroke = min(2.5 * width * samplesPerPixel, 1.45);
+    float stroke = min(.5 * outline * width * samplesPerPixel, 1.45);
     paper = mix(paper, 1., smoothstep(-aa, aa, sdf.y));
     paper *= smoothstep(stroke - aa, stroke + aa, abs(sdf.y));
     bool river = sdf.x > 0.;
@@ -69,23 +70,28 @@ export const screenVertex = /* glsl */ `
 export const inkFragment = /* glsl */ `
   uniform sampler2D drawing;
   uniform vec2 pixel;
+  uniform float outline;
+  uniform float samplesPerPixel;
   varying vec2 coord;
   void main() {
     vec3 surface = texture2D(drawing, coord).rgb;
-    float depth = surface.b * surface.b * 9000.;
-    // Outline visible faces, banks and ridgelines. Narrow the pen on distant
-    // blocks when a five-pixel stroke would fill the entire face.
-    float radius = 2.5 * clamp(430. / max(depth, 1.), 0.35, 1.);
+    // Measure coverage in supersampled texels. Sampling at least one full
+    // texel away keeps even fractional widths from losing thin edges.
+    float radius = .5 * outline * samplesPerPixel;
     float ink = 0.;
-    for (int i = 0; i < 12; i++) {
-      float a = float(i) * 0.52359878;
-      vec2 dir = vec2(cos(a), sin(a));
-      vec3 other = texture2D(drawing, coord + dir * pixel * radius).rgb;
-      float different = step(0.5 / 255., abs(surface.g - other.g));
-      float ridge = smoothstep(0.024, 0.045, abs(surface.b - other.b));
-      ink += max(different, ridge);
+    for (int ring = 1; ring <= 5; ring++) {
+      float weight = clamp(radius + 1. - float(ring), 0., 1.);
+      if (weight <= ink) break;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * .78539816;
+        vec2 dir = vec2(cos(a), sin(a));
+        vec3 other = texture2D(drawing, coord + dir * pixel * float(ring)).rgb;
+        float different = step(0.5 / 255., abs(surface.g - other.g));
+        float ridge = smoothstep(0.024, 0.045, abs(surface.b - other.b));
+        ink = max(ink, weight * max(different, ridge));
+      }
     }
-    float light = surface.r * (1. - smoothstep(0., 3., ink));
+    float light = surface.r * (1. - ink);
     // Keep a water mask so even a particle at the bridge edge is clipped.
     gl_FragColor = vec4(light, abs(surface.g * 255. - 2.) < 0.5 ? light : 0., 0., 1.);
   }

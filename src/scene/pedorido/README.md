@@ -3,8 +3,16 @@
 The view starts above the Rio Mau bank of the Douro, facing south towards the
 mouth of the Arda. Local coordinates are metres east, up and south from a
 point near Igreja Matriz de Pedorido (41.04754° N, 8.3799° W), with the
-water surface at zero. The initial camera is 192 m above water so both
-bridges and the tributary are visible.
+water surface at zero. The initial camera is 460 m from its target and
+about 176 m above water so both bridges and the tributary are visible.
+
+## Tuning the view
+
+After Start, open Scene settings. Copy values exports JSON with the keys
+used by `defaults` in `settings.ts`. Adjustments last until page reload.
+The outline and particle span use CSS pixels. The camera distance is
+measured in metres along the viewing direction. River speeds are nominal
+metres per second with small variations between particles.
 
 ## Sources and interpretation
 
@@ -42,8 +50,10 @@ snapshot expires, update `PLANET` from the tile template in
 - `banks.png` encodes signed distances from the water and roads in the red
   and green channels. One metre equals six levels around a boundary value of 128.
 - `panorama.png` is a separate fallback render of the same model for browsers
-  without WebGL. It uses the initial camera in `current.ts`, the lens in
-  `Panorama.tsx` and the ink pass in `shaders.ts` at 2× resolution. Its water
-  is transparent for live particles. Refresh it separately if the model changes.
+  without WebGL. It uses a fixed 460 m projection and the lens in
+  `Panorama.tsx` at 2× resolution. Red stores contour brightness, green stores
+  the distance to the nearest inked texel at 16 levels per texel, and blue
+  flags water. The fallback approximates camera travel by scaling around the
+  target. Refresh this projection separately if the model changes.
 
 All map resources ship with the page. The browser does not request external tiles.

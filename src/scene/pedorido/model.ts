@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import survey from './map.json'
+import { defaults } from './settings'
 import { solidFragment, terrainFragment, vertex } from './shaders'
 
 /** Grid coordinates are metres east/south of Santa Eulália. The survey is
@@ -81,6 +82,7 @@ export function buildModel(data: ArrayBuffer, banks: THREE.Texture) {
       banks: { value: banks },
       bounds: { value: new THREE.Vector4(...survey.mask) },
       samplesPerPixel: { value: 1 },
+      outline: { value: defaults.outlinePx },
     },
     vertexShader: vertex,
     fragmentShader: terrainFragment,
@@ -94,6 +96,7 @@ export function buildModel(data: ArrayBuffer, banks: THREE.Texture) {
   return {
     scene,
     samplesPerPixel: ground.material.uniforms.samplesPerPixel,
+    outline: ground.material.uniforms.outline,
     dispose() {
       for (const mesh of [ground, blocks]) {
         mesh.geometry.dispose()

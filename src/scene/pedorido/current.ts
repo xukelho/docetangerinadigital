@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { defaults, type Settings } from './settings'
 
 export const target = new THREE.Vector3(190, 65, 35)
-export const viewpoint = new THREE.Vector3(248, 192, -472)
+export const cameraPosition = (distance: number) =>
+  new THREE.Vector3(248, 192, -472).sub(target).setLength(distance).add(target)
 
 // Downstream cross-sections [east, south, half-width] in local metres.
 // The Arda bends west into the Douro at the end of its run.
@@ -20,12 +22,12 @@ const arda = [
  * speed through bends, including the turn downstream at the confluence. */
 export function riverParticles() {
   const geometry = new THREE.BufferGeometry()
-  const streams: Array<(time: number) => void> = []
+  const streams: Array<(dt: number, values: Settings) => void> = []
   let seed = 41
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   let total = 0
 
-  function stream(path: number[][], speed: number, count: number) {
+  function stream(path: number[][], speed: 'douroMps' | 'ardaMps', count: number) {
     const start = total
     total += count
     const curve = new THREE.CatmullRomCurve3(path.map(([x, z, width]) => new THREE.Vector3(x, width, z)))
@@ -37,12 +39,15 @@ export function riverParticles() {
       return new THREE.Vector2(a.z - b.z, b.x - a.x).setLength(p.y)
     })
     const lanes = Array.from({ length: count }, (_, i) => ({
-      offset: random() * 2 - 1, phase: (i + random()) / count, rate: speed * (.85 + random() * .3) / length,
+      offset: random() * 2 - 1, phase: (i + random()) / count, rate: (.85 + random() * .3) / length,
     }))
-    streams.push((time) => {
+    // Integrate distance so changing the speed never relocates particles.
+    let distance = 0
+    streams.push((dt, values) => {
+      distance += dt * values[speed]
       for (let i = 0; i < count; i++) {
         const { offset, phase, rate } = lanes[i]
-        const t = (phase + time * rate) % 1
+        const t = (phase + distance * rate) % 1
         const j = Math.floor(t * end)
         const f = t * end - j
         const a = samples[j], b = samples[j + 1], u = banks[j], v = banks[j + 1]
@@ -53,17 +58,17 @@ export function riverParticles() {
       }
     })
   }
-  stream(douro, 8, 2260)
-  stream(arda, 5, 335)
+  stream(douro, 'douroMps', 2260)
+  stream(arda, 'ardaMps', 335)
   const position = new THREE.BufferAttribute(new Float32Array(total * 3), 3).setUsage(THREE.DynamicDrawUsage)
   const fade = new THREE.BufferAttribute(new Float32Array(total), 1).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
   geometry.setAttribute('fade', fade)
-  const update = (time: number) => {
-    for (const move of streams) move(time)
+  const update = (dt: number, values: Settings) => {
+    for (const move of streams) move(dt, values)
     position.needsUpdate = fade.needsUpdate = true
   }
-  update(0)
+  update(0, defaults)
   return { geometry, update }
 }
 
@@ -71,10 +76,11 @@ export const particleVertex = /* glsl */ `
   attribute float fade;
   uniform mat4 viewProjection;
   uniform float ratio;
+  uniform float particleSize;
   varying float opacity;
   void main() {
     gl_Position = viewProjection * vec4(position, 1.);
-    gl_PointSize = 9. * ratio;
+    gl_PointSize = (particleSize + 2.) * ratio;
     opacity = fade;
   }
 `
@@ -83,11 +89,12 @@ export const particleFragment = /* glsl */ `
   uniform sampler2D paper;
   uniform vec2 resolution;
   uniform float ratio;
+  uniform float particleSize;
   varying float opacity;
   void main() {
     float water = texture2D(paper, gl_FragCoord.xy / resolution).g;
-    vec2 p = abs(gl_PointCoord - 0.5) * 9.;
-    float d = max(min(p.x, p.y) - .5, max(p.x, p.y) - 3.5);
+    vec2 p = abs(gl_PointCoord - 0.5) * (particleSize + 2.);
+    float d = max(min(p.x, p.y) - .5, max(p.x, p.y) - particleSize * .5);
     float alpha = clamp(.5 - d * ratio, 0., 1.);
     gl_FragColor = vec4(vec3(.69), water * alpha * opacity);
   }

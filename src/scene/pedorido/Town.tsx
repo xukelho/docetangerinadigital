@@ -5,11 +5,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { reducedMotion } from '../sim'
 import { buildModel } from './model'
 import { inkFragment, paperFragment, screenVertex } from './shaders'
-import { particleFragment, particleVertex, riverParticles, target, viewpoint } from './current'
+import { cameraPosition, particleFragment, particleVertex, riverParticles, target } from './current'
+import { defaults, distanceRange, getSettings, setDistance } from './settings'
 import reliefUrl from './relief.bin?url'
 import banksUrl from './banks.png'
 
-export type TownControls = { reset(): void; zoom(factor: number): void }
+export type TownControls = { reset(): void }
 
 const binary = (loader: THREE.FileLoader<unknown>) => loader.setResponseType('arraybuffer')
 
@@ -19,11 +20,10 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
   const banks = useLoader(THREE.TextureLoader, banksUrl)
   const orbit = useRef<OrbitControls | null>(null)
   const dirty = useRef(true)
-  const elapsed = useRef(0)
   const map = useMemo(() => {
     const model = buildModel(data, banks)
     const camera = new THREE.PerspectiveCamera(42, 1, 5, 8900)
-    camera.position.copy(viewpoint)
+    camera.position.copy(cameraPosition(defaults.cameraDistanceM))
     camera.lookAt(target)
     const drawing = new THREE.WebGLRenderTarget(1, 1, {
       minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
@@ -32,6 +32,9 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
     const uniforms = {
       drawing: { value: drawing.texture },
       pixel: { value: new THREE.Vector2() },
+      outline: model.outline,
+      samplesPerPixel: model.samplesPerPixel,
+      particleSize: { value: defaults.particleSizePx },
       paper: { value: paper.texture },
       ratio: { value: 1 },
       resolution: { value: new THREE.Vector2() },
@@ -53,10 +56,6 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
 
   useImperativeHandle(controls, () => ({
     reset: () => orbit.current?.reset(),
-    zoom(factor) {
-      map.camera.position.sub(target).multiplyScalar(factor).add(target)
-      orbit.current?.update()
-    },
   }), [map])
 
   useEffect(() => {
@@ -64,8 +63,8 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
     const navigation = new OrbitControls(camera, renderer.domElement)
     navigation.target.copy(target)
     navigation.enablePan = false
-    navigation.minDistance = 205
-    navigation.maxDistance = 725
+    navigation.minDistance = distanceRange.min
+    navigation.maxDistance = distanceRange.max
     navigation.minPolarAngle = Math.PI * 0.21
     navigation.maxPolarAngle = Math.PI * 0.46
     navigation.minAzimuthAngle = 2.35
@@ -73,7 +72,10 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
     navigation.rotateSpeed = 0.32
     navigation.update()
     navigation.saveState()
-    navigation.addEventListener('change', () => { dirty.current = true })
+    navigation.addEventListener('change', () => {
+      dirty.current = true
+      setDistance(navigation.getDistance())
+    })
     orbit.current = navigation
     dirty.current = true
     return () => {
@@ -91,6 +93,17 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
 
   useFrame(({ gl, size }, dt) => {
     const { camera, model, drawing, ink, paper, uniforms: u } = map
+    const values = getSettings()
+    u.particleSize.value = values.particleSizePx
+    if (u.outline.value !== values.outlinePx) {
+      u.outline.value = values.outlinePx
+      dirty.current = true
+    }
+    if (Math.round(camera.position.distanceTo(target)) !== values.cameraDistanceM) {
+      camera.position.sub(target).setLength(values.cameraDistanceM).add(target)
+      orbit.current?.update()
+      dirty.current = true
+    }
     const ratio = gl.getPixelRatio()
     const aspect = size.width / size.height
     const w = Math.round(size.width * ratio), h = Math.round(size.height * ratio)
@@ -100,15 +113,15 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
       camera.updateProjectionMatrix()
       u.resolution.value.set(w, h)
       u.ratio.value = ratio
-      u.pixel.value.set(1 / size.width, 1 / size.height)
-      const scale = Math.min(Math.max(1.5, ratio), 3200 / Math.max(size.width, size.height))
+      const scale = Math.min(2, 3200 / Math.max(size.width, size.height))
       model.samplesPerPixel.value = scale
       drawing.setSize(Math.round(size.width * scale), Math.round(size.height * scale))
+      u.pixel.value.set(1 / drawing.width, 1 / drawing.height)
       paper.setSize(drawing.width, drawing.height)
       dirty.current = true
     }
     // Cache the line drawing. Only the tiny river sprites change between
-    // frames unless the visitor rotates or zooms the camera.
+    // frames unless the visitor changes the view or stroke width.
     if (dirty.current) {
       const previous = gl.getRenderTarget()
       gl.setRenderTarget(drawing)
@@ -119,10 +132,7 @@ export function Town({ controls }: { controls: Ref<TownControls> }) {
       u.viewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       dirty.current = false
     }
-    if (!reducedMotion()) {
-      elapsed.current += Math.min(dt, .1)
-      map.particles.update(elapsed.current)
-    }
+    if (!reducedMotion()) map.particles.update(Math.min(dt, .1), values)
   })
   return (
     <>

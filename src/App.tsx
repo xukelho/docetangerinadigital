@@ -5,6 +5,8 @@ import { Story } from './Story'
 import { followScroll, forward } from './scroll'
 import { advance, chooseRoute, continueJourney, markReady, sim, skip, start, useView } from './scene/sim'
 import type { TownControls } from './scene/pedorido/Town'
+import { SceneSettings } from './scene/pedorido/SceneSettings'
+import { defaults, getSettings, setDistance } from './scene/pedorido/settings'
 import { Wire } from './site/Wire'
 import { world } from './site/figures'
 
@@ -90,6 +92,10 @@ export default function App() {
   }, [phase, index, moving])
 
   const hover = (v: number) => () => void (sim.hoverTarget = v)
+  const resetView = () => {
+    setDistance(defaults.cameraDistanceM)
+    town.current?.reset()
+  }
   const begin = () => {
     sim.hoverTarget = 0
     start()
@@ -145,14 +151,15 @@ export default function App() {
             <h2>Pedorido</h2>
             <p>View from Rio Mau</p>
           </div>
+          <SceneSettings resetView={resetView} />
           <div className="map-tools" role="group" aria-label="Map controls">
-            <button title="Zoom in" aria-label="Zoom in" onClick={() => town.current?.zoom(.8)}>
+            <button title="Zoom in" aria-label="Zoom in" onClick={() => setDistance(getSettings().cameraDistanceM * .8)}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16M12 4v16" /></svg>
             </button>
-            <button title="Zoom out" aria-label="Zoom out" onClick={() => town.current?.zoom(1.25)}>
+            <button title="Zoom out" aria-label="Zoom out" onClick={() => setDistance(getSettings().cameraDistanceM * 1.25)}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16" /></svg>
             </button>
-            <button title="Reset view" aria-label="Reset view" onClick={() => town.current?.reset()}>
+            <button title="Reset view" aria-label="Reset view" onClick={resetView}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></svg>
             </button>
           </div>

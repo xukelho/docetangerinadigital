@@ -50,7 +50,7 @@ body { background: var(--haze); }
 }
 .stage > .wire { width: calc(2 * var(--gem)); aspect-ratio: 1; }
 .panorama { touch-action: none; user-select: none; }
-.panorama img { pointer-events: none; position: absolute; inset: 0; width: 100%; }
+.panorama canvas + canvas { pointer-events: none; position: absolute; inset: 0; width: 100%; }
 
 button {
   font: inherit;
@@ -268,7 +268,9 @@ main:not([data-phase='idle']) .welcome { opacity: 0; }
 }
 
 /* The town is drawn on white paper. Keep the centre clear for the riverbanks. */
-.journey[data-phase='town'] { background: white; color: black; }
+.journey[data-phase='town'] { overflow: clip; background: white; color: black; }
+/* Keep focus changes inside the map from scrolling to the website below it. */
+body:has(.journey[data-phase='town'][data-open='false']) { height: 100svh; overflow: clip; }
 [data-phase='town'] canvas { cursor: grab; }
 [data-phase='town'] canvas:active { cursor: grabbing; }
 [data-phase='town'] .skip { color: black; background: white; padding: 0 .65rem; right: 1.15rem; }
@@ -325,7 +327,79 @@ main:not([data-phase='idle']) .welcome { opacity: 0; }
   font-size: .65rem;
 }
 .map-credit a { color: inherit; }
+.scene-settings {
+  position: absolute;
+  z-index: 2;
+  left: var(--margin);
+  bottom: max(2rem, env(safe-area-inset-bottom));
+  max-height: calc(100svh - 6rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid;
+  border-radius: .65rem;
+  background: white;
+  font-size: .8125rem;
+}
+.town .settings-toggle {
+  width: 100%;
+  height: 2.85rem;
+  padding: 0 1rem;
+  gap: .65rem;
+  font-weight: 500;
+}
+.settings-toggle svg { width: 1.15rem; stroke: currentColor; stroke-width: 1.6; fill: none; }
+.settings-toggle svg:last-child { margin-left: auto; width: 1rem; }
+.settings-toggle[aria-expanded='true'] svg:last-child { rotate: 180deg; }
+#scene-values {
+  width: min(16.5rem, calc(100vw - 5.5rem));
+  padding: .8rem 1rem 1rem;
+  border-top: 1px solid #ddd;
+}
+.scene-value { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin-bottom: .5rem; }
+.scene-value output { font-variant-numeric: tabular-nums; font-weight: 500; }
+.scene-value input {
+  grid-column: 1 / -1;
+  width: 100%;
+  appearance: none;
+  background: linear-gradient(black, black) center / 100% 1px no-repeat;
+  cursor: pointer;
+  height: 1.5rem;
+  touch-action: pan-y;
+}
+.scene-value input::-webkit-slider-thumb {
+  appearance: none;
+  width: .875rem;
+  height: .875rem;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: black;
+}
+.scene-value input::-moz-range-thumb {
+  width: .75rem;
+  height: .75rem;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: black;
+}
+.scene-value input:focus-visible { outline: 1px dotted currentColor; outline-offset: 2px; }
+.settings-actions { display: flex; gap: .5rem; margin-top: .75rem; }
+.settings-actions button {
+  flex: auto;
+  height: 2.25rem;
+  border: 1px solid;
+  border-radius: .4rem;
+  font-size: .75rem;
+}
+.settings-actions button:last-child { color: white; background: black; border-color: black; }
+.settings-actions button:last-child:is(:hover, :focus-visible) { background: #333; }
+#scene-values textarea { width: 100%; height: 8rem; margin-top: .5rem; font-size: .75rem; }
 @media (max-width: 44rem) {
+  .scene-settings { bottom: 5.75rem; left: .85rem; max-height: calc(100svh - 9rem); }
+  .scene-settings:has([aria-expanded='true']) { display: flex; flex-direction: column-reverse; overflow: hidden; }
+  .scene-settings .settings-toggle { flex-shrink: 0; }
+  #scene-values { overflow: auto; border-top: 0; border-bottom: 1px solid #ddd; }
+  .scene-value { font-size: .75rem; }
+  .settings-actions button { padding: .2rem; }
   .map-tools { flex-direction: column; bottom: 5.75rem; right: .85rem; }
   .map-tools button + button { border-left: none; border-top: 1px solid #ccc; }
   .town .place p { font-size: .625rem; margin-top: .45rem; }
