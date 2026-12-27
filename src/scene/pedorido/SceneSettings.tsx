@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { adjust, defaults, distanceRange, useSettings, type Settings } from './settings'
+import { adjust, defaults, distanceRange, heightRange, useSettings, type Settings } from './settings'
 
 const fields = [
-  { key: 'outlinePx', label: 'Outline', unit: 'px', min: .5, max: 5, step: .25 },
   { key: 'cameraDistanceM', label: 'Camera distance', unit: 'm', ...distanceRange, step: 1 },
-  { key: 'particleSizePx', label: 'Particle size', unit: 'px', min: 2, max: 12, step: .25 },
-  { key: 'douroMps', label: 'Douro speed', unit: 'm/s', min: 0, max: 15, step: .25 },
-  { key: 'ardaMps', label: 'Arda speed', unit: 'm/s', min: 0, max: 15, step: .25 },
+  { key: 'cameraHeightM', label: 'Camera height', unit: 'm', ...heightRange, step: 1 },
+  { key: 'heightScale', label: 'Height-map intensity', unit: '×', min: .25, max: 2.5, step: .05 },
+  { key: 'drawRadiusM', label: 'Draw radius', unit: 'm', min: 100, max: 6000, step: 25 },
+  { key: 'structureDetail', label: 'Structure detail', unit: '', min: 1, max: 4, step: 1 },
 ] as const
 
 export function SceneSettings({ resetView }: { resetView(): void }) {
@@ -45,7 +45,7 @@ export function SceneSettings({ resetView }: { resetView(): void }) {
         {fields.map(({ key, label, unit, ...range }) => (
           <div className="scene-value" key={key}>
             <label htmlFor={key}>{label}</label>
-            <output htmlFor={key}>{values[key]} {unit}</output>
+            <output htmlFor={key}>{key === 'structureDetail' && 'Level '}{values[key]} {unit}</output>
             <input id={key} type="range" {...range} value={values[key]}
               aria-valuetext={values[key] + ' ' + unit}
               onChange={e => adjust({ [key]: e.currentTarget.valueAsNumber })} />

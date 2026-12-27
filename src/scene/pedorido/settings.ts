@@ -1,17 +1,18 @@
 import { useSyncExternalStore } from 'react'
 
 export const defaults = {
-  outlinePx: 1,
-  cameraDistanceM: 460,
-  particleSizePx: 3.5,
-  douroMps: 6,
-  ardaMps: 3.75,
+  cameraDistanceM: 300,
+  cameraHeightM: 70,
+  heightScale: 1,
+  drawRadiusM: 2500,
+  structureDetail: 1,
 }
 
 export const distanceRange = { min: 205, max: 725 }
+export const heightRange = { min: 30, max: 190 }
 export type Settings = typeof defaults
 
-// Share the controls across the DOM, Three's canvas and the panorama without
+// Share the controls across the DOM and both renderers without
 // rebuilding the scene or restarting a river when a slider moves.
 const listeners = new Set<() => void>()
 let settings = defaults

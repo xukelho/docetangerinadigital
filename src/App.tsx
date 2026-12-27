@@ -6,12 +6,12 @@ import { followScroll, forward } from './scroll'
 import { advance, chooseRoute, continueJourney, markReady, sim, skip, start, useView } from './scene/sim'
 import type { TownControls } from './scene/pedorido/Town'
 import { SceneSettings } from './scene/pedorido/SceneSettings'
-import { defaults, getSettings, setDistance } from './scene/pedorido/settings'
+import { adjust, defaults, getSettings, setDistance } from './scene/pedorido/settings'
 import { Wire } from './site/Wire'
 import { world } from './site/figures'
 
 const Scene = lazy(() => import('./scene/Scene'))
-const Panorama = lazy(() => import('./scene/pedorido/Panorama'))
+const SoftwareTown = lazy(() => import('./scene/pedorido/SoftwareTown'))
 
 class SceneBoundary extends Component<{ children: ReactNode; onFailure(): void }, { failed: boolean }> {
   state = { failed: false }
@@ -43,7 +43,7 @@ export default function App() {
   const locked = !skipped && !ended
   const controls = useRef<HTMLDivElement>(null)
   const town = useRef<TownControls>(null)
-  const [panorama, setPanorama] = useState(false)
+  const [softwareTown, setSoftwareTown] = useState(false)
 
   useLayoutEffect(() => {
     document.documentElement.dataset.locked = String(locked)
@@ -93,7 +93,7 @@ export default function App() {
 
   const hover = (v: number) => () => void (sim.hoverTarget = v)
   const resetView = () => {
-    setDistance(defaults.cameraDistanceM)
+    adjust({ cameraDistanceM: defaults.cameraDistanceM, cameraHeightM: defaults.cameraHeightM })
     town.current?.reset()
   }
   const begin = () => {
@@ -106,11 +106,11 @@ export default function App() {
     <main className="journey" data-phase={phase} data-open={!locked}>
       <div className="stage" data-ready={ready}>
         <Suspense fallback={null}>
-          {panorama ? (
-            phase === 'town' ? <Panorama controls={town} /> : <Wire tint="cool" figure={world} />
+          {softwareTown ? (
+            phase === 'town' ? <SoftwareTown controls={town} /> : <Wire tint="cool" figure={world} />
           ) : (
             <SceneBoundary onFailure={() => {
-              setPanorama(true)
+              setSoftwareTown(true)
               markReady()
               if (phase !== 'idle' && phase !== 'town') skip()
             }}>
@@ -163,7 +163,7 @@ export default function App() {
               <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></svg>
             </button>
           </div>
-          <button className="continue" onClick={panorama ? toSite : continueJourney}>Continue <Arrow /></button>
+          <button className="continue" onClick={softwareTown ? toSite : continueJourney}>Continue <Arrow /></button>
           <div className="map-credit">
             <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>{' · '}
             <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' · '}

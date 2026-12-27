@@ -42,15 +42,17 @@ body { background: var(--haze); }
 .journey .controls, .journey .start { z-index: 1; }
 .stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.7s ease-out; }
 .stage[data-ready='true'] { opacity: 1; }
-.stage > .wire, .panorama {
+.stage > .wire {
   position: absolute;
   left: 50%;
   top: 50%;
   translate: -50% -50%;
 }
 .stage > .wire { width: calc(2 * var(--gem)); aspect-ratio: 1; }
-.panorama { touch-action: none; user-select: none; }
-.panorama canvas + canvas { pointer-events: none; position: absolute; inset: 0; width: 100%; }
+.software-town, .software-town canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.software-town { display: grid; place-items: center; touch-action: none; user-select: none; }
+.software-town [role='status'] { position: relative; font-size: .875rem; }
+.software-town canvas + canvas { pointer-events: none; }
 
 button {
   font: inherit;

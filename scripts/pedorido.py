@@ -126,6 +126,8 @@ height = np.round(height * 10).astype('<u2')
 height.tofile(OUT / 'relief.bin')
 sample = RegularGridInterpolator((zs, xs), height.astype(float) / 10)
 blocks = []
+bases = []
+decks = []
 
 
 def block(p, bottom, top):
@@ -136,14 +138,18 @@ def block(p, bottom, top):
 for p, h in houses:
     surface = sample(np.array(p.exterior.coords)[:, ::-1])
     block(p, surface.min() - 3, surface.max() + (h if h != 5 else 7))
+    bases.append(round(float(surface.max()), 1))
 
 for p, width in bridges:
     floor = sample(np.array(p.coords)[:, ::-1]).max() + .6
+    decks.append({'index': len(blocks), 'width': width,
+                  'ends': np.array([p.coords[0], p.coords[-1]]).round(1).tolist()})
     block(p.buffer(width / 2, cap_style='square'), floor - 2.2, floor)
     for t in [.18, .4, .6, .82]:
         pier = sh.LineString([p.interpolate(t * p.length + offset) for offset in [-1.4, 1.4]])
         block(pier.buffer(width * .36, cap_style='flat'), -2, floor - 2.1)
 
-data = {'x': xs.tolist(), 'z': zs.tolist(), 'mask': [LEFT, TOP, WIDTH, HEIGHT], 'blocks': blocks}
+data = {'x': xs.tolist(), 'z': zs.tolist(), 'mask': [LEFT, TOP, WIDTH, HEIGHT],
+        'blocks': blocks, 'bases': bases, 'decks': decks}
 (OUT / 'map.json').write_text(json.dumps(data, separators=(',', ':')) + '\n')
 print(f'{len(houses)} buildings, {len(bridges)} bridges. Grid {len(xs)} × {len(zs)}.')

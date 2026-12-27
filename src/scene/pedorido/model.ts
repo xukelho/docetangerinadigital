@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import survey from './map.json'
-import { defaults } from './settings'
+import { defaults, type Settings } from './settings'
+import { architecture } from './structures'
+import { center } from './view'
 import { solidFragment, terrainFragment, vertex } from './shaders'
 
 /** Grid coordinates are metres east/south of Santa Eulália. The survey is
  * denser near the Arda, where the bridges and banks are close together. */
-function relief(data: ArrayBuffer) {
+export function relief(data: ArrayBuffer) {
   const { x, z } = survey
   const heights = new Uint16Array(data)
   const positions = new Float32Array(heights.length * 3)
@@ -34,60 +36,31 @@ function relief(data: ArrayBuffer) {
   return g
 }
 
-/** Batch the whole town into one mesh. A flat face ID lets the ink pass
- * outline corners without showing triangulation or hidden edges. */
-function architecture() {
-  const positions: number[] = []
-  const faces: number[] = []
-  let face = 0
-  function polygon(points: THREE.Vector2[], bottom: number, top: number) {
-    const add = (point: THREE.Vector2, height: number) => {
-      positions.push(point.x, height, point.y)
-      faces.push(3 + face % 251)
-    }
-    for (const triangle of THREE.ShapeUtils.triangulateShape(points, [])) {
-      for (const i of triangle) add(points[i], top)
-    }
-    face++
-    for (let i = 0; i < points.length; i++) {
-      const a = points[i], b = points[(i + 1) % points.length]
-      add(a, bottom)
-      add(b, bottom)
-      add(b, top)
-      add(a, bottom)
-      add(b, top)
-      add(a, top)
-      face++
-    }
-  }
-  for (const [bottom, top, ...footprint] of survey.blocks) {
-    const points = []
-    for (let i = 0; i < footprint.length; i += 2) points.push(new THREE.Vector2(footprint[i], footprint[i + 1]))
-    polygon(points, bottom, top)
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  g.setAttribute('faceId', new THREE.Float32BufferAttribute(faces, 1))
-  return g
-}
-
 export function buildModel(data: ArrayBuffer, banks: THREE.Texture) {
   banks.flipY = false
   banks.generateMipmaps = false
   banks.minFilter = THREE.LinearFilter
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0xffffff)
+  const uniforms = {
+    center: { value: center },
+    heightScale: { value: defaults.heightScale },
+    drawRadius: { value: defaults.drawRadiusM },
+    samplesPerPixel: { value: 1 },
+  }
   const ground = new THREE.Mesh(relief(data), new THREE.ShaderMaterial({
     uniforms: {
+      ...uniforms,
       banks: { value: banks },
       bounds: { value: new THREE.Vector4(...survey.mask) },
-      samplesPerPixel: { value: 1 },
-      outline: { value: defaults.outlinePx },
     },
+    defines: { TERRAIN: 1 },
     vertexShader: vertex,
     fragmentShader: terrainFragment,
   }))
-  const blocks = new THREE.Mesh(architecture(), new THREE.ShaderMaterial({
+  const { geometry, ends } = architecture()
+  const blocks = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms,
     vertexShader: vertex,
     fragmentShader: solidFragment,
     side: THREE.DoubleSide,
@@ -95,8 +68,12 @@ export function buildModel(data: ArrayBuffer, banks: THREE.Texture) {
   scene.add(ground, blocks)
   return {
     scene,
-    samplesPerPixel: ground.material.uniforms.samplesPerPixel,
-    outline: ground.material.uniforms.outline,
+    uniforms,
+    configure(values: Settings) {
+      uniforms.heightScale.value = values.heightScale
+      uniforms.drawRadius.value = values.drawRadiusM
+      geometry.setDrawRange(0, ends[values.structureDetail - 1])
+    },
     dispose() {
       for (const mesh of [ground, blocks]) {
         mesh.geometry.dispose()

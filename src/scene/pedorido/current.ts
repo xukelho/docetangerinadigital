@@ -1,9 +1,5 @@
 import * as THREE from 'three'
-import { defaults, type Settings } from './settings'
-
-export const target = new THREE.Vector3(190, 65, 35)
-export const cameraPosition = (distance: number) =>
-  new THREE.Vector3(248, 192, -472).sub(target).setLength(distance).add(target)
+export const particleSize = 3.5
 
 // Downstream cross-sections [east, south, half-width] in local metres.
 // The Arda bends west into the Douro at the end of its run.
@@ -22,12 +18,12 @@ const arda = [
  * speed through bends, including the turn downstream at the confluence. */
 export function riverParticles() {
   const geometry = new THREE.BufferGeometry()
-  const streams: Array<(dt: number, values: Settings) => void> = []
+  const streams: Array<(dt: number) => void> = []
   let seed = 41
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   let total = 0
 
-  function stream(path: number[][], speed: 'douroMps' | 'ardaMps', count: number) {
+  function stream(path: number[][], speed: number, count: number) {
     const start = total
     total += count
     const curve = new THREE.CatmullRomCurve3(path.map(([x, z, width]) => new THREE.Vector3(x, width, z)))
@@ -41,10 +37,9 @@ export function riverParticles() {
     const lanes = Array.from({ length: count }, (_, i) => ({
       offset: random() * 2 - 1, phase: (i + random()) / count, rate: (.85 + random() * .3) / length,
     }))
-    // Integrate distance so changing the speed never relocates particles.
     let distance = 0
-    streams.push((dt, values) => {
-      distance += dt * values[speed]
+    streams.push((dt) => {
+      distance += dt * speed
       for (let i = 0; i < count; i++) {
         const { offset, phase, rate } = lanes[i]
         const t = (phase + distance * rate) % 1
@@ -58,17 +53,17 @@ export function riverParticles() {
       }
     })
   }
-  stream(douro, 'douroMps', 2260)
-  stream(arda, 'ardaMps', 335)
+  stream(douro, 6, 2260)
+  stream(arda, 3.75, 335)
   const position = new THREE.BufferAttribute(new Float32Array(total * 3), 3).setUsage(THREE.DynamicDrawUsage)
   const fade = new THREE.BufferAttribute(new Float32Array(total), 1).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('position', position)
   geometry.setAttribute('fade', fade)
-  const update = (dt: number, values: Settings) => {
-    for (const move of streams) move(dt, values)
+  const update = (dt: number) => {
+    for (const move of streams) move(dt)
     position.needsUpdate = fade.needsUpdate = true
   }
-  update(0, defaults)
+  update(0)
   return { geometry, update }
 }
 
@@ -77,11 +72,13 @@ export const particleVertex = /* glsl */ `
   uniform mat4 viewProjection;
   uniform float ratio;
   uniform float particleSize;
+  uniform vec2 center;
+  uniform float drawRadius;
   varying float opacity;
   void main() {
     gl_Position = viewProjection * vec4(position, 1.);
     gl_PointSize = (particleSize + 2.) * ratio;
-    opacity = fade;
+    opacity = distance(position.xz, center) <= drawRadius ? fade : 0.;
   }
 `
 
