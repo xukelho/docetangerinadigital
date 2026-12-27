@@ -1,28 +1,26 @@
-import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { COLUMNS, PATH, column } from './path'
 import { Site } from './Site'
 import { Story } from './Story'
 import { followScroll, forward } from './scroll'
-import { advance, chooseRoute, sim, skip, start, useView } from './scene/sim'
+import { advance, chooseRoute, continueJourney, markReady, sim, skip, start, useView } from './scene/sim'
+import type { TownControls } from './scene/pedorido/Town'
+import { Wire } from './site/Wire'
+import { world } from './site/figures'
 
 const Scene = lazy(() => import('./scene/Scene'))
+const Panorama = lazy(() => import('./scene/pedorido/Panorama'))
 
-/** Without WebGL the page still says whose it is. */
-class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class SceneBoundary extends Component<{ children: ReactNode; onFailure(): void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
   }
-  /** No journey: open the website straight away. */
   componentDidCatch() {
-    skip()
+    this.props.onFailure()
   }
   render() {
-    return this.state.failed ? (
-      <p className="fallback">This page needs WebGL. Turn on hardware acceleration or try another browser.</p>
-    ) : (
-      this.props.children
-    )
+    return this.state.failed ? null : this.props.children
   }
 }
 
@@ -42,11 +40,15 @@ export default function App() {
   /** While the journey runs, scrolling moves along the road instead of down the page. */
   const locked = !skipped && !ended
   const controls = useRef<HTMLDivElement>(null)
+  const town = useRef<TownControls>(null)
+  const [panorama, setPanorama] = useState(false)
 
   useLayoutEffect(() => {
     document.documentElement.dataset.locked = String(locked)
   }, [locked])
-  useEffect(() => followScroll(locked), [locked])
+  useEffect(() => {
+    if (phase !== 'town') return followScroll(locked)
+  }, [locked, phase])
 
   // A link to a part of the website opens it there.
   useEffect(() => {
@@ -68,6 +70,7 @@ export default function App() {
     if (!locked) return
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
+      if (phase === 'town') return
       if (e.target instanceof HTMLTextAreaElement) return
       const split = sim.phase === 'playing' && PATH[sim.index].asks === 'route'
       const space = e.key === ' ' && !(e.target instanceof HTMLButtonElement)
@@ -79,7 +82,7 @@ export default function App() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [locked])
+  }, [locked, phase])
 
   // Keep keyboard focus in the page when a button that was used goes away.
   useEffect(() => {
@@ -96,11 +99,19 @@ export default function App() {
     <>
     <main className="journey" data-phase={phase} data-open={!locked}>
       <div className="stage" data-ready={ready}>
-        <SceneBoundary>
-          <Suspense fallback={null}>
-            <Scene />
-          </Suspense>
-        </SceneBoundary>
+        <Suspense fallback={null}>
+          {panorama ? (
+            phase === 'town' ? <Panorama controls={town} /> : <Wire tint="cool" figure={world} />
+          ) : (
+            <SceneBoundary onFailure={() => {
+              setPanorama(true)
+              markReady()
+              if (phase !== 'idle' && phase !== 'town') skip()
+            }}>
+              <Scene town={phase === 'town'} controls={town} />
+            </SceneBoundary>
+          )}
+        </Suspense>
       </div>
 
       <h1 className="welcome">
@@ -110,7 +121,7 @@ export default function App() {
         </span>
       </h1>
 
-      {ready && phase !== 'playing' && (
+      {ready && phase !== 'playing' && phase !== 'town' && (
         <>
           {/* The object starts it too. The button below is the one for keyboards and screen readers. */}
           <div className="object" aria-hidden onClick={begin} onPointerEnter={hover(1)} onPointerLeave={hover(0)} />
@@ -126,6 +137,32 @@ export default function App() {
             Start
           </button>
         </>
+      )}
+
+      {phase === 'town' && (
+        <section className="town" aria-label="3D view of Pedorido from Rio Mau, at the confluence of the Douro and Arda rivers">
+          <div className="place">
+            <h2>Pedorido</h2>
+            <p>View from Rio Mau</p>
+          </div>
+          <div className="map-tools" role="group" aria-label="Map controls">
+            <button title="Zoom in" aria-label="Zoom in" onClick={() => town.current?.zoom(.8)}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16M12 4v16" /></svg>
+            </button>
+            <button title="Zoom out" aria-label="Zoom out" onClick={() => town.current?.zoom(1.25)}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16" /></svg>
+            </button>
+            <button title="Reset view" aria-label="Reset view" onClick={() => town.current?.reset()}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" /></svg>
+            </button>
+          </div>
+          <button className="continue" onClick={panorama ? toSite : continueJourney}>Continue <Arrow /></button>
+          <div className="map-credit">
+            <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>{' · '}
+            <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' · '}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{' · EU-DEM'}
+          </div>
+        </section>
       )}
 
       {!ended && (

@@ -1,0 +1,100 @@
+// The intermediate drawing stores paper brightness, a surface ID and depth.
+// Only the drawing pass uses this encoding. The final image is monochrome.
+export const vertex = /* glsl */ `
+  attribute float faceId;
+  varying float id;
+  varying vec3 world;
+  varying float distanceToEye;
+  void main() {
+    id = faceId;
+    world = position;
+    vec4 p = modelViewMatrix * vec4(position, 1.);
+    distanceToEye = -p.z;
+    gl_Position = projectionMatrix * p;
+  }
+`
+
+export const solidFragment = /* glsl */ `
+  varying float distanceToEye;
+  varying float id;
+  void main() {
+    gl_FragColor = vec4(1., id / 255., sqrt(distanceToEye / 9000.), 1.);
+  }
+`
+
+export const terrainFragment = /* glsl */ `
+  uniform sampler2D banks;
+  uniform vec4 bounds;
+  uniform float samplesPerPixel;
+  varying vec3 world;
+  varying float distanceToEye;
+  float gradient(float v) {
+    return max(0.0001, length(vec2(dFdx(v), dFdy(v))));
+  }
+  void main() {
+    vec2 uv = (world.xz - bounds.xy) / bounds.zw;
+    vec2 sdf = (texture2D(banks, uv).rg * 255. - 128.) / 6.;
+    if (any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.)))) sdf = vec2(-22.);
+
+    // One-pixel isolines only on the ground. Fade out below the sampling limit.
+    float spacing = 5.;
+    float slope = gradient(world.y) * samplesPerPixel;
+    float d = abs(fract(world.y / spacing) - 0.5) * spacing / slope;
+    float contour = (1. - smoothstep(0., 1., d)) * (1. - smoothstep(1.25, 4., slope));
+    float paper = 1. - 0.27 * contour;
+    // Signed distances let streets follow the exact terrain without z-fighting.
+    vec2 stepUV = 1.5 / bounds.zw;
+    vec2 normal = vec2(
+      texture2D(banks, uv + vec2(stepUV.x, 0.)).g - texture2D(banks, uv - vec2(stepUV.x, 0.)).g,
+      texture2D(banks, uv + vec2(0., stepUV.y)).g - texture2D(banks, uv - vec2(0., stepUV.y)).g
+    ) * (255. / 18.);
+    float width = length(vec2(dot(normal, dFdx(world.xz)), dot(normal, dFdy(world.xz))));
+    float aa = clamp(width * .55, .05, 2.);
+    float stroke = min(2.5 * width * samplesPerPixel, 1.45);
+    paper = mix(paper, 1., smoothstep(-aa, aa, sdf.y));
+    paper *= smoothstep(stroke - aa, stroke + aa, abs(sdf.y));
+    bool river = sdf.x > 0.;
+    gl_FragColor = vec4(river ? 1. : paper, (river ? 2. : 1.) / 255., sqrt(distanceToEye / 9000.), 1.);
+  }
+`
+
+export const screenVertex = /* glsl */ `
+  varying vec2 coord;
+  void main() {
+    coord = uv;
+    gl_Position = vec4(position.xy, 0., 1.);
+  }
+`
+
+export const inkFragment = /* glsl */ `
+  uniform sampler2D drawing;
+  uniform vec2 pixel;
+  varying vec2 coord;
+  void main() {
+    vec3 surface = texture2D(drawing, coord).rgb;
+    float depth = surface.b * surface.b * 9000.;
+    // Outline visible faces, banks and ridgelines. Narrow the pen on distant
+    // blocks when a five-pixel stroke would fill the entire face.
+    float radius = 2.5 * clamp(430. / max(depth, 1.), 0.35, 1.);
+    float ink = 0.;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.52359878;
+      vec2 dir = vec2(cos(a), sin(a));
+      vec3 other = texture2D(drawing, coord + dir * pixel * radius).rgb;
+      float different = step(0.5 / 255., abs(surface.g - other.g));
+      float ridge = smoothstep(0.024, 0.045, abs(surface.b - other.b));
+      ink += max(different, ridge);
+    }
+    float light = surface.r * (1. - smoothstep(0., 3., ink));
+    // Keep a water mask so even a particle at the bridge edge is clipped.
+    gl_FragColor = vec4(light, abs(surface.g * 255. - 2.) < 0.5 ? light : 0., 0., 1.);
+  }
+`
+
+export const paperFragment = /* glsl */ `
+  uniform sampler2D paper;
+  varying vec2 coord;
+  void main() {
+    gl_FragColor = vec4(vec3(texture2D(paper, coord).r), 1.);
+  }
+`

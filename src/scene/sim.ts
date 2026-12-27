@@ -34,7 +34,7 @@ export const TIMING = {
  */
 export const FINALE = { delay: 0.6, rise: 1.3, every: 6, openFrom: 1.2, openTo: 2.8, closeFrom: 3.6, closeTo: 4.1 }
 
-export type Phase = 'idle' | 'digitizing' | 'playing'
+export type Phase = 'idle' | 'town' | 'digitizing' | 'playing'
 
 export const INTRO_POS = new Vector3(PATH[0].x, 7, 1.5)
 export const restPosition = (i: number, out = new Vector3()) =>
@@ -109,6 +109,14 @@ export const pickRoute = (route: Route | null) => setView({ route })
 
 export function start() {
   if (sim.phase !== 'idle') return
+  resume()
+  sim.hoverTarget = 0
+  sim.phase = 'town'
+  setView({ phase: 'town' })
+}
+
+export function continueJourney() {
+  if (sim.phase !== 'town') return
   resume()
   sim.phase = 'digitizing'
   sim.t = 0

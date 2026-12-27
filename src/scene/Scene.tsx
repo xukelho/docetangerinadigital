@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import type { TownControls } from './pedorido/Town'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { END_X, FORK, PATH, SPREAD } from '../path'
@@ -11,6 +12,7 @@ import { Backdrop } from './Backdrop'
 import { LINE_WIDTH, viewUniforms } from './hairline'
 import { Platforms } from './Platforms'
 
+const Town = lazy(() => import('./pedorido/Town').then(({ Town }) => ({ default: Town })))
 const FOV = 32
 const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2))
 const PITCH = THREE.MathUtils.degToRad(40)
@@ -103,7 +105,7 @@ function Rig() {
   return null
 }
 
-export default function Scene() {
+export default function Scene({ town, controls }: { town: boolean; controls: Ref<TownControls> }) {
   // Rests while the visitor is further down the page.
   const [seen, setSeen] = useState(true)
   useEffect(() => {
@@ -124,13 +126,19 @@ export default function Scene() {
         if (import.meta.env.DEV) Object.assign(window, { __three: state })
       }}
     >
-      <Rig />
-      <color attach="background" args={[PALETTE.haze]} />
-      <Backdrop />
-      <Platforms />
-      <Fog />
-      <Voxels />
-      <Gem />
+      {town ? (
+        <Suspense fallback={null}><Town controls={controls} /></Suspense>
+      ) : (
+        <>
+          <Rig />
+          <color attach="background" args={[PALETTE.haze]} />
+          <Backdrop />
+          <Platforms />
+          <Fog />
+          <Voxels />
+          <Gem />
+        </>
+      )}
     </Canvas>
   )
 }
