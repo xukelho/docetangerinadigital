@@ -58,7 +58,7 @@ export function buildModel(data: ArrayBuffer, banks: THREE.Texture) {
     vertexShader: vertex,
     fragmentShader: terrainFragment,
   }))
-  const { geometry, ends } = architecture()
+  const { geometry, ends } = architecture(ground.geometry)
   const blocks = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms,
     vertexShader: vertex,

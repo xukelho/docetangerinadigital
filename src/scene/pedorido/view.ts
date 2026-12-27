@@ -29,7 +29,9 @@ export function positionView(camera: PerspectiveCamera, target: Vector3, values:
 
 export function resizeView(camera: PerspectiveCamera, aspect: number) {
   camera.aspect = aspect
-  camera.fov = MathUtils.clamp(48 * Math.pow((1400 / 850) / aspect, .36), 46, 77)
+  // Keep the church in the landscape composition without moving the bridge.
+  const churchFov = MathUtils.radToDeg(2 * Math.atan(.82 / aspect))
+  camera.fov = MathUtils.clamp(Math.max(48 * Math.pow((1400 / 850) / aspect, .36), churchFov), 46, 77)
   camera.updateProjectionMatrix()
 }
 

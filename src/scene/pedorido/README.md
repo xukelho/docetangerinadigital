@@ -55,3 +55,12 @@ snapshot expires, update `PLANET` from the tile template in
 
 Browsers without WebGL render the same geometry in a worker using a software
 depth buffer. All map resources ship with the page.
+
+## Landmarks
+
+The local map identifies Ponte Centenária as the former railway crossing,
+the wider primary-road bridge, Igreja Matriz de Pedorido – Santa Eulália,
+and the beach near Aqua Pura. The church matches the nave and tower by
+their local footprint centroids. Beach walks follow the terrain triangles.
+Railings, latticework, lamp spacing, church elevations, beach furniture
+and the café terrace are illustrative, based on the mapped locations.

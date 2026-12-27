@@ -2,8 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'thr
 import survey from './map.json'
 import { center, deckOffset } from './view'
 
-type Point = [number, number, number]
-type Surface = (level: number, ...points: Point[]) => void
+import { beach, church, type Point, type Surface } from './landmarks'
 const at = (p: Vector2, height: number): Point => [p.x, height, p.y]
 
 // Level 1 uses the mapped extrusions. The higher levels are architectural
@@ -88,14 +87,45 @@ function bridge(face: Surface, deck: typeof survey.decks[number]) {
   for (const side of [-1, 1]) {
     const edge = side * (width / 2 - .45)
     beam(2, 0, len, edge, .6, 0, .18)
-    beam(3, 0, len, edge, .15, 1.37, 1.53)
-    const spans = Math.ceil(len / 6)
+    if (width >= 10) beam(3, 0, len, edge, .15, 1.37, 1.53)
+    const spans = Math.ceil(len / (width < 10 ? 8 : 6))
     for (let i = 0; i <= spans; i++) {
       const s = i * len / spans
-      beam(3, s - .12, s + .12, edge, .24, .18, 1.4)
+      beam(3, s - .12, s + .12, edge, .24, .18, width < 10 ? 3.3 : 1.4)
     }
     beam(4, 0, len, edge * .8, .5, -2.75, -2.19)
   }
+  if (width < 10) {
+    // Ponte Centenária, the former railway crossing. Braced side girders
+    // distinguish its narrower deck from the modern road bridge.
+    const bays = Math.ceil(len / 8)
+    for (const sign of [-1, 1]) {
+      const rail = sign * (width / 2 - .45)
+      beam(3, 0, len, rail, .34, 3.25, 3.55)
+      for (let i = 0; i < bays; i++) {
+        const a = i * len / bays, b = (i + 1) * len / bays
+        const low = i % 2 ? 3.4 : .25, high = i % 2 ? .25 : 3.4
+        face(4, point(a, rail, low), point(b, rail, high),
+          point(b, rail, high + .23), point(a, rail, low + .23))
+      }
+    }
+  } else {
+    // Transverse joints over the piers, paired kerbs and cantilever lamps.
+    for (const t of [.18, .4, .6, .82]) {
+      beam(4, t * len, t * len + .15, 0, width - 1.6, .01, .05)
+      beam(4, t * len - 1.75, t * len + 1.75, 0, width - 2, -3.8, -3.08)
+    }
+    for (const sign of [-1, 1]) {
+      beam(4, 0, len, sign * (width/2 - 1.7), .22, .02, .16)
+    }
+    for (let s = 9; s < len; s += 27) {
+      const edge = width / 2 - 1
+      beam(4, s - .11, s + .11, edge, .22, 0, 7.2)
+      beam(4, s - .11, s + .11, edge - 1, 2.2, 7.05, 7.25)
+      beam(4, s - .3, s + .3, edge - 2, 1.2, 6.85, 7.2)
+    }
+  }
+  if (width < 10) return
   for (let s = 2; s + 3 < len; s += 7) {
     face(4, point(s, -.1, .035), point(s + 3, -.1, .035),
       point(s + 3, .1, .035), point(s, .1, .035))
@@ -104,7 +134,7 @@ function bridge(face: Surface, deck: typeof survey.decks[number]) {
 
 /** Batch by detail level. A draw-range change reveals the next set of faces
  * without rebuilding the mesh or changing the IDs of existing surfaces. */
-export function architecture() {
+export function architecture(ground: BufferGeometry) {
   const layers = Array.from({ length: 4 }, () => ({
     positions: [] as number[], faces: [] as number[], bases: [] as number[],
   }))
@@ -112,9 +142,9 @@ export function architecture() {
   function triangle(level: number, a: Point, b: Point, c: Point, foundation?: number) {
     const layer = layers[level - 1]
     for (const p of [a, b, c]) {
-      layer.positions.push(...p)
+      layer.positions.push(p[0], p[1], p[2])
       layer.faces.push(3 + id % 251)
-      layer.bases.push(foundation !== undefined && p[1] === foundation ? Math.max(0, foundation + 3) : base)
+      layer.bases.push(p[3] ?? (foundation !== undefined && p[1] === foundation ? Math.max(0, foundation + 3) : base))
     }
   }
   function face(level: number, ...p: Point[]) {
@@ -141,9 +171,14 @@ export function architecture() {
       triangle(1, at(a, bottom), at(b, top), at(a, top), foot)
       id++
     }
-    if (building) house(face, ring, base, top)
+    // Match the nave and bell tower by location, independent of tile order.
+    const centroid = ring.reduce((sum, p) => sum.add(p), new Vector2()).divideScalar(ring.length)
+    if (building && centroid.distanceTo(new Vector2(10, -11)) < 2) church(face, true, top)
+    else if (building && centroid.distanceTo(new Vector2(3.5, -2.6)) < 2) church(face, false, top)
+    else if (building) house(face, ring, base, top)
     else if (deck) bridge(face, deck)
   }
+  beach(face, ground)
   const ends: number[] = []
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(layers.flatMap(l => l.positions), 3))

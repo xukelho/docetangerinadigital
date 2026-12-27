@@ -8,7 +8,7 @@ export type ViewRequest = { width: number; height: number; scale: number; lens: 
 
 function prepare({ data, banks }: MapData) {
   const ground = relief(data)
-  const { geometry, ends } = architecture()
+  const { geometry, ends } = architecture(ground)
   let draw: ReturnType<typeof rasterizer>
   let w = 0, h = 0
   return ({ width, height, scale, lens, values }: ViewRequest) => {
