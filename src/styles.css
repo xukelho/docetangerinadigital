@@ -25,7 +25,7 @@ html { overflow-x: hidden; }
 html[data-locked='true'] { overflow: hidden; }
 body { background: var(--haze); }
 /* As wide as the window with its scrollbar, so nothing jumps when the scrollbar appears. */
-.journey { position: relative; width: 100vw; height: 100svh; overflow: hidden; }
+.journey { position: relative; width: 100vw; height: 100svh; overflow: clip; }
 .journey[data-open='false'] { touch-action: pinch-zoom; }
 /* The scene fades into the website once that is open. */
 .journey::after {
@@ -39,7 +39,13 @@ body { background: var(--haze); }
   transition: opacity 0.8s;
 }
 .journey[data-open='true']::after { opacity: 1; }
-.journey .controls, .journey .start { z-index: 1; }
+.journey > :is(.controls, .start) {
+  position: absolute;
+  inset: auto 0 max(1.75rem, env(safe-area-inset-bottom));
+  width: max-content;
+  margin-inline: auto;
+  z-index: 1;
+}
 .stage { position: absolute; inset: 0; opacity: 0; transition: opacity 0.7s ease-out; }
 .stage[data-ready='true'] { opacity: 1; }
 .software-ball {
@@ -107,10 +113,6 @@ main:not([data-phase='idle']) .welcome { opacity: 0; }
 
 /* Same place, height, corners and outline as the arrow button that takes over from it. */
 .start {
-  position: absolute;
-  bottom: max(1.75rem, env(safe-area-inset-bottom));
-  left: 50%;
-  translate: -50% 0;
   height: 3.25rem;
   padding: 0 2.75rem;
   border: 1px solid var(--ink);
@@ -145,10 +147,6 @@ main:not([data-phase='idle']) .welcome { opacity: 0; }
 
 /* ---------- Journey ---------- */
 .controls {
-  position: absolute;
-  bottom: max(1.75rem, env(safe-area-inset-bottom));
-  left: 50%;
-  translate: -50% 0;
   display: flex;
   gap: 0.75rem;
   outline: none;
@@ -280,33 +278,22 @@ main:not([data-phase='idle']) .welcome { opacity: 0; }
   font-size: .65rem;
 }
 .map-credit a { color: inherit; }
-.map-credit[data-final='false'] { animation: credit 2.8s linear forwards; }
+.map-credit[data-final='false'] { animation: credit 3.1s linear forwards; }
 @keyframes credit {
-  0%, 32% { opacity: 0; }
-  45%, 61% { opacity: 1; }
+  0%, 3% { opacity: 0; }
+  16%, 84% { opacity: 1; }
   100% { opacity: 0; visibility: hidden; }
 }
 @media (max-width: 700px) {
   .map-credit { font-size: .5625rem; left: 0; width: 100%; text-align: center; bottom: 0; }
 }
 [data-reveal='true'] .story { text-shadow: 0 0 5px white, 0 0 12px white; }
-[data-reveal='true'] :is(.choices button, .send textarea, .draft, .send a, .send button, .controls button, .skip) {
+[data-reveal='true'] :is(.choices button, .send textarea, .draft, .send a, .send button, .skip) {
   background: rgb(245 251 252 / .92);
 }
 
-.software-town {
-  opacity: 0;
-  background: white;
-  pointer-events: none;
-  mask-image: radial-gradient(circle at 50% 70%, black calc(var(--radius) - 24px), transparent calc(var(--radius) + 24px));
-}
-.software-town::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% 70%, transparent calc(var(--radius) - 2px), #d97857 var(--radius), transparent calc(var(--radius) + 2px)),
-              linear-gradient(rgb(255 255 255 / .83) 15%, transparent 56%);
-}
+.software-town { opacity: 0; pointer-events: none; }
+.software-town canvas { mask-image: linear-gradient(#0003 15%, black 56%); }
 .software-ball .wire { width: 100%; height: 100%; }
 .journey:not([data-phase='idle']) .software-ball { top: 70%; width: min(15vw, 14vh); }
 .software-road { position: absolute; top: 75%; left: 50%; width: min(24vw, 24vh); }

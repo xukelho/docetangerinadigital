@@ -23,7 +23,20 @@ export const vertex = /* glsl */ `
   }
 `
 
+// Clip in model metres before depth testing and outlining. Buildings and
+// hills intersect the wave at their own elevations, independent of the eye.
+const sphere = /* glsl */ `
+  uniform vec3 sphereOrigin;
+  uniform float sphereRadius;
+  float coverageAt(vec3 point) {
+    float inside = sphereRadius - distance(point, sphereOrigin);
+    if (inside <= 0.) discard;
+    return smoothstep(0., 8., inside);
+  }
+`
+
 export const solidFragment = /* glsl */ `
+  ${sphere}
   uniform vec2 center;
   uniform float drawRadius;
   varying vec3 world;
@@ -33,7 +46,7 @@ export const solidFragment = /* glsl */ `
     float rangeM = distance(world.xz, center);
     if (rangeM >= 1.5 * drawRadius) discard;
     float visibility = 1. - smoothstep(drawRadius, 1.5 * drawRadius, rangeM);
-    gl_FragColor = vec4(1., id / 255., sqrt(distanceToEye / 9000.), visibility);
+    gl_FragColor = vec4(1., id / 255., sqrt(distanceToEye / 9000.), visibility * coverageAt(world));
   }
 `
 
@@ -41,6 +54,7 @@ export const terrainFragment = /* glsl */ `
   uniform sampler2D banks;
   uniform vec4 bounds;
   uniform float samplesPerPixel;
+  ${sphere}
   uniform vec2 center;
   uniform float drawRadius;
   varying vec3 world;
@@ -74,7 +88,7 @@ export const terrainFragment = /* glsl */ `
     float rangeM = distance(world.xz, center);
     if (rangeM >= 1.5 * drawRadius) discard;
     float visibility = 1. - smoothstep(drawRadius, 1.5 * drawRadius, rangeM);
-    gl_FragColor = vec4(river ? 1. : paper, (river ? 2. : 1.) / 255., sqrt(distanceToEye / 9000.), visibility);
+    gl_FragColor = vec4(river ? 1. : paper, (river ? 2. : 1.) / 255., sqrt(distanceToEye / 9000.), visibility * coverageAt(world));
   }
 `
 
@@ -109,33 +123,16 @@ export const inkFragment = /* glsl */ `
     }
     float light = mix(1., surface.r, visibility) * (1. - ink * .5 * samplesPerPixel);
     // Keep a water mask so even a particle at the bridge edge is clipped.
-    gl_FragColor = vec4(light, abs(surface.g * 255. - 2.) < 0.5 ? light : 0., 0., 1.);
-  }
-`
-
-// Only reveal the model inside the expanding front. Leave a light wash
-// behind the journey copy so the hills never compete with the text.
-export const pulseFragment = /* glsl */ `
-  uniform vec4 pulse;
-  uniform vec2 resolution;
-  uniform float ratio;
-  float front() {
-    vec2 p = vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y) / ratio;
-    return distance(p, pulse.xy) - pulse.z;
+    gl_FragColor = vec4(light, abs(surface.g * 255. - 2.) < 0.5 ? light * visibility : 0., 0., visibility);
   }
 `
 
 export const paperFragment = /* glsl */ `
-  ${pulseFragment}
   uniform sampler2D paper;
   varying vec2 coord;
   void main() {
-    if (pulse.w <= 0.) discard;
-    float d = front();
+    vec4 ink = texture2D(paper, coord);
     float wash = smoothstep(.44, .85, coord.y) * .83;
-    float value = mix(texture2D(paper, coord).r, 1., wash);
-    float ring = 1. - smoothstep(.55, 2., abs(d));
-    vec3 color = mix(vec3(value), vec3(.85, .47, .34), ring);
-    gl_FragColor = vec4(color, pulse.w * (1. - smoothstep(-24., 24., d)));
+    gl_FragColor = vec4(vec3(mix(ink.r, 1., wash)), ink.a);
   }
 `

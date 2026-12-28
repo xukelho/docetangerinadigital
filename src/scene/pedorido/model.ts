@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import survey from './map.json'
 import { defaults, type Settings } from './settings'
 import { architecture } from './structures'
-import { center } from './view'
+import { center, douroOrigin } from './view'
 import { solidFragment, terrainFragment, vertex } from './shaders'
 
 /** Grid coordinates are metres east/south of Santa Eulália. The survey is
@@ -44,6 +44,8 @@ export function buildModel(data: ArrayBuffer, banks: THREE.Texture) {
   scene.background = new THREE.Color(0xffffff)
   const uniforms = {
     center: { value: center },
+    sphereOrigin: { value: douroOrigin },
+    sphereRadius: { value: 0 },
     heightScale: { value: defaults.heightScale },
     drawRadius: { value: defaults.drawRadiusM },
     samplesPerPixel: { value: 1 },

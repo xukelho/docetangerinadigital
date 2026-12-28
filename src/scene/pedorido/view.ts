@@ -33,3 +33,6 @@ export function resizeView(camera: PerspectiveCamera, aspect: number) {
   camera.fov = MathUtils.clamp(Math.max(48 * Math.pow((1400 / 850) / aspect, .36), churchFov), 46, 77)
   camera.updateProjectionMatrix()
 }
+
+// Water level on the Douro centreline, opposite the nearest bridge.
+export const douroOrigin = new Vector3(241, 0, -275)

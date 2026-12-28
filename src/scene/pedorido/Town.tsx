@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import { positionView, resizeView } from './view'
-import { sim, reducedMotion } from '../sim'
+import { reducedMotion } from '../sim'
 import { buildModel } from './model'
 import { inkFragment, paperFragment, screenVertex } from './shaders'
 import { particleFragment, particleSize, particleVertex, riverParticles } from './current'
-import { createPulse } from './pulse'
+import { pulseRadius } from './pulse'
 import { defaults } from './settings'
 import reliefUrl from './relief.bin?url'
 import banksUrl from './banks.png'
@@ -27,7 +27,6 @@ export function Town() {
     })
     const paper = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false })
     const uniforms = {
-      pulse: { value: new THREE.Vector4(0, 0, 0, 0) },
       drawing: { value: drawing.texture },
       pixel: { value: new THREE.Vector2() },
       ...model.uniforms,
@@ -52,7 +51,7 @@ export function Town() {
       uniforms, vertexShader: particleVertex, fragmentShader: particleFragment,
       transparent: true, depthTest: false, depthWrite: false,
     })
-    return { reveal: createPulse(), origin: new THREE.Vector3(), camera, model, drawing, paper, uniforms, ink, quad, sheet, current, particles: riverParticles() }
+    return { camera, model, drawing, paper, uniforms, ink, quad, sheet, current, particles: riverParticles() }
   }, [data, banks])
 
   useEffect(() => {
@@ -69,16 +68,17 @@ export function Town() {
     }
   }, [map])
 
-  useFrame(({ gl, size, camera: board }, dt) => {
+  useFrame(({ gl, size }, dt) => {
     const { camera, model, drawing, ink, paper, uniforms: u } = map
-    // Rig has already advanced the simulation and positioned the board camera.
-    const origin = map.origin.copy(sim.gemPos).project(board)
-    u.pulse.value.copy(map.reveal(size.width, size.height,
-      (1 + origin.x) * size.width / 2, (1 - origin.y) * size.height / 2))
-    map.sheet.visible = map.current.visible = u.pulse.value.w > 0
-    if (!map.sheet.visible) return
-    const ratio = gl.getPixelRatio()
     const aspect = size.width / size.height
+    const radius = pulseRadius(aspect)
+    map.sheet.visible = map.current.visible = radius > 0
+    if (!radius) return
+    if (radius !== u.sphereRadius.value) {
+      u.sphereRadius.value = radius
+      dirty.current = true
+    }
+    const ratio = gl.getPixelRatio()
     const w = Math.round(size.width * ratio), h = Math.round(size.height * ratio)
     if (w !== u.resolution.value.x || h !== u.resolution.value.y) {
       resizeView(camera, aspect)
@@ -91,8 +91,7 @@ export function Town() {
       paper.setSize(drawing.width, drawing.height)
       dirty.current = true
     }
-    // Cache the line drawing. Only the tiny river sprites change between
-    // frames unless the viewport changes.
+    // Reuse the drawing while the sphere is stationary.
     if (dirty.current) {
       model.configure(defaults)
       const previous = gl.getRenderTarget()

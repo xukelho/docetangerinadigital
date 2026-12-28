@@ -1,7 +1,7 @@
 import type { BufferGeometry, PerspectiveCamera } from 'three'
 import survey from './map.json'
 import { visibilityAt, type Settings } from './settings'
-import { center } from './view'
+import { center, douroOrigin } from './view'
 
 export type Lens = Pick<PerspectiveCamera, 'near' | 'projectionMatrix' | 'matrixWorld' | 'matrixWorldInverse'>
 
@@ -10,6 +10,7 @@ export type Lens = Pick<PerspectiveCamera, 'near' | 'projectionMatrix' | 'matrix
  * Only view changes require a raster pass. The water stays transparent. */
 export function rasterizer(width: number, height: number, banks: Uint8ClampedArray) {
   const size = width * height
+  const ranges = new Uint16Array(size)
   const depth = new Float32Array(size)
   const surface = new Uint8Array(size)
   const visibility = new Uint8ClampedArray(size)
@@ -94,9 +95,11 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
           continue
         }
         visibility[i] = r2 <= radius * radius ? 255 : 255 * visibilityAt(Math.sqrt(r2), radius)
+        const altitude = m[13] + d * (u * m[1] + v * m[5] - m[9])
+        ranges[i] = Math.round(10 * Math.sqrt((east - douroOrigin.x) ** 2 + (altitude - douroOrigin.y) ** 2 + (south - douroOrigin.z) ** 2))
         if (surface[i] !== 1) continue
         depth[i] = Math.sqrt(d)
-        elevation[i] = m[13] + d * (u * m[1] + v * m[5] - m[9])
+        elevation[i] = altitude
         const s = east - left - .5, t = south - top - .5
         if (s < 0 || t < 0 || s >= stride - 1 || t >= rows - 1) continue
         const a = s | 0, b = t | 0, dx = s - a, dy = t - b
@@ -149,6 +152,7 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
 
   return (camera: Lens, terrain: BufferGeometry, blocks: BufferGeometry, values: Settings,
     frame: ImageData, scale: number) => {
+    ranges.fill(65535)
     depth.fill(0)
     surface.fill(0)
     visibility.fill(0)
@@ -165,5 +169,6 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
       const alpha = Math.max(visibility[i], visibility[i + 1] ?? 0, visibility[i + width] ?? 0)
       out[j] = out[j + 1] = out[j + 2] = 255 - (255 - out[j]) * alpha / 255
     }
+    return ranges
   }
 }

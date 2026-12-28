@@ -4,6 +4,7 @@ import { rasterizer, type Lens } from './raster'
 import type { Settings } from './settings'
 
 type MapData = { data: ArrayBuffer; banks: Uint8ClampedArray }
+export type RasterFrame = { frame: ImageData; ranges: Uint16Array }
 export type ViewRequest = { width: number; height: number; scale: number; lens: Lens; values: Settings }
 
 function prepare({ data, banks }: MapData) {
@@ -19,8 +20,8 @@ function prepare({ data, banks }: MapData) {
     }
     const frame = new ImageData(w, h)
     geometry.setDrawRange(0, ends[values.structureDetail - 1])
-    draw(lens, ground, geometry, values, frame, scale)
-    self.postMessage(frame, { transfer: [frame.data.buffer] })
+    const ranges = draw(lens, ground, geometry, values, frame, scale).slice()
+    self.postMessage({ frame, ranges } satisfies RasterFrame, { transfer: [frame.data.buffer, ranges.buffer] })
   }
 }
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { reducedMotion } from '../sim'
-import { createPulse } from './pulse'
+import { pulseRadius } from './pulse'
 import { particleSize, riverParticles } from './current'
 import { defaults, visibilityAt } from './settings'
 import { positionView, center, resizeView } from './view'
 import RasterWorker from './raster.worker.ts?worker&inline'
-import type { ViewRequest } from './raster.worker'
+import type { ViewRequest, RasterFrame } from './raster.worker'
 import reliefUrl from './relief.bin?url'
 import banksUrl from './banks.png'
 
@@ -22,7 +22,7 @@ async function readBanks() {
   return ctx.getImageData(0, 0, img.width, img.height).data
 }
 
-// Without WebGL, draw the model on a worker and animate particles underneath.
+// Without WebGL, draw the model on a worker and animate particles over its water pixels.
 // Keep at most one render in flight, then render the final pose at full size.
 export default function SoftwareTown() {
   const water = useRef<HTMLCanvasElement>(null)
@@ -32,7 +32,10 @@ export default function SoftwareTown() {
   useEffect(() => {
     const canvas = map.current!
     const layer = canvas.parentElement!
-    const reveal = createPulse()
+    const ink = canvas.getContext('2d')!
+    let raster: RasterFrame | undefined
+    let waterMask: Uint8Array
+    let previous = -1
     const ctx = water.current!.getContext('2d')!
     const worker = new RasterWorker()
     const camera = new PerspectiveCamera(48, 1, 2, 8900)
@@ -46,13 +49,22 @@ export default function SoftwareTown() {
 
     function particles(ms: number) {
       frame = 0
-      if (!visible || !radius) return
+      if (!visible || !raster) return
       const { clientWidth: w, clientHeight: h } = canvas
       frame = requestAnimationFrame(particles)
-      const pulse = reveal(w, h, w * .5, h * .7)
-      layer.style.opacity = String(pulse.w)
-      if (!pulse.w) return
-      layer.style.setProperty('--radius', pulse.z + 'px')
+      const reach = pulseRadius(w / h)
+      layer.style.opacity = reach ? '1' : '0'
+      if (!reach) return
+      const { frame: drawing, ranges } = raster
+      if (reach !== previous) {
+        // Worker ranges are 3D distances in decimetres, including altitude.
+        for (let i = 0; i < ranges.length; i++) {
+          const t = Math.min(1, Math.max(0, (reach * 10 - ranges[i]) / 80))
+          drawing.data[4 * i + 3] = 255 * t * t * (3 - 2 * t)
+        }
+        ink.putImageData(drawing, 0, 0)
+        previous = reach
+      }
       if (last && !reducedMotion()) update(Math.min((ms - last) / 1000, .1))
       last = ms
       ctx.clearRect(0, 0, w, h)
@@ -64,7 +76,9 @@ export default function SoftwareTown() {
         point.project(shown)
         if (Math.abs(point.z) > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) continue
         const x = (1 + point.x) * w / 2, y = (1 - point.y) * h / 2
-        ctx.globalAlpha = fade.getX(i) * visibility
+        const pixel = Math.floor(y * drawing.height / h) * drawing.width + Math.floor(x * drawing.width / w)
+        if (!waterMask[pixel]) continue
+        ctx.globalAlpha = fade.getX(i) * visibility * drawing.data[4 * pixel + 3] / 255
         ctx.fillRect(x - particleSize / 2, y - .5, particleSize, 1)
         ctx.fillRect(x - .5, y - particleSize / 2, 1, particleSize)
       }
@@ -100,13 +114,18 @@ export default function SoftwareTown() {
       request()
     }
 
-    worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
+    worker.onmessage = ({ data }: MessageEvent<RasterFrame>) => {
       busy = false
       shown.copy(pending)
       radius = pendingRadius
-      canvas.width = data.width
-      canvas.height = data.height
-      canvas.getContext('2d')!.putImageData(data, 0, 0)
+      raster = data
+      previous = -1
+      canvas.width = data.frame.width
+      canvas.height = data.frame.height
+      waterMask = new Uint8Array(data.ranges.length)
+      for (let i = 0; i < waterMask.length; i++) {
+        if (data.frame.data[4 * i + 3] === 0) waterMask[i] = 1
+      }
       setStatus('')
       if (!frame) frame = requestAnimationFrame(particles)
       request()
@@ -155,8 +174,8 @@ export default function SoftwareTown() {
 
   return (
     <div className="software-town">
-      <canvas ref={water} aria-hidden />
       <canvas ref={map} aria-hidden />
+      <canvas ref={water} aria-hidden />
       {status && <p role="status">{status}</p>}
     </div>
   )
