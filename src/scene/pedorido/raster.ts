@@ -169,6 +169,8 @@ export function rasterizer(width: number, height: number, banks: Uint8ClampedArr
       const alpha = Math.max(visibility[i], visibility[i + 1] ?? 0, visibility[i + width] ?? 0)
       out[j] = out[j + 1] = out[j + 2] = 255 - (255 - out[j]) * alpha / 255
     }
+    // Encode the material alongside the original ink brightness for live recolouring.
+    for (let i = 0; i < size; i++) out[4 * i + 1] = surface[i] > 2 && surface[i] !== road ? 1 : 0
     return ranges
   }
 }

@@ -32,7 +32,7 @@ function reach(area: number, aspect: number) {
 export function pulseRadius(aspect: number) {
   const area = portion(sim.index)
   if (sim.phase !== 'playing' || !area) return 0
-  const t = sim.landed
+  const t = sim.pulseAge
   const final = area === 1
   const moving = sim.hopT >= 0
   if (reducedMotion()) return moving || (!final && t >= 2.8) ? 0 : reach(area, aspect)

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { reducedMotion } from '../sim'
-import { pulseRadius } from './pulse'
+import { sim, reducedMotion } from '../sim'
+import { activeStyle, palette } from './styles'
+import { portion, pulseRadius } from './pulse'
 import { particleSize, riverParticles } from './current'
 import { defaults, visibilityAt } from './settings'
 import { positionView, center, resizeView } from './view'
@@ -36,6 +37,9 @@ export default function SoftwareTown() {
     let raster: RasterFrame | undefined
     let waterMask: Uint8Array
     let previous = -1
+    let styleKey = ''
+    let original: Uint8ClampedArray
+    let colors = palette(activeStyle, 0)
     const ctx = water.current!.getContext('2d')!
     const worker = new RasterWorker()
     const camera = new PerspectiveCamera(48, 1, 2, 8900)
@@ -56,11 +60,30 @@ export default function SoftwareTown() {
       layer.style.opacity = reach ? '1' : '0'
       if (!reach) return
       const { frame: drawing, ranges } = raster
+      const key = activeStyle + sim.index
+      if (styleKey !== key) {
+        colors = palette(activeStyle, portion(sim.index))
+        styleKey = key
+        previous = -1
+      }
       if (reach !== previous) {
+        const holo = activeStyle === 'Holographic'
+        const cyan = [31, 232, 255]
         // Worker ranges are 3D distances in decimetres, including altitude.
         for (let i = 0; i < ranges.length; i++) {
           const t = Math.min(1, Math.max(0, (reach * 10 - ranges[i]) / 80))
-          drawing.data[4 * i + 3] = 255 * t * t * (3 - 2 * t)
+          const j = 4 * i
+          const a = t * t * (3 - 2 * t)
+          drawing.data[j + 3] = 255 * a
+          if (!a) continue
+          const light = original[j] / 255
+          const fill = original[j + 1] ? colors.structure : colors.ground
+          const glow = holo ? 4 * a * (1 - a) : 0
+          if (holo) drawing.data[j + 3] = 255 * a * Math.max(glow, 1 - light * (original[j + 1] ? .67 : .94))
+          for (let c = 0; c < 3; c++) {
+            const color = colors.line[c] + (fill[c] - colors.line[c]) * light
+            drawing.data[j + c] = color + (cyan[c] - color) * glow * .85
+          }
         }
         ink.putImageData(drawing, 0, 0)
         previous = reach
@@ -68,7 +91,7 @@ export default function SoftwareTown() {
       if (last && !reducedMotion()) update(Math.min((ms - last) / 1000, .1))
       last = ms
       ctx.clearRect(0, 0, w, h)
-      ctx.fillStyle = '#b0b0b0'
+      ctx.fillStyle = 'rgb(' + colors.particle.join(',') + ')'
       for (let i = 0; i < position.count; i++) {
         point.fromBufferAttribute(position, i)
         const visibility = visibilityAt(Math.hypot(point.x - center.x, point.z - center.y), radius)
@@ -78,7 +101,7 @@ export default function SoftwareTown() {
         const x = (1 + point.x) * w / 2, y = (1 - point.y) * h / 2
         const pixel = Math.floor(y * drawing.height / h) * drawing.width + Math.floor(x * drawing.width / w)
         if (!waterMask[pixel]) continue
-        ctx.globalAlpha = fade.getX(i) * visibility * drawing.data[4 * pixel + 3] / 255
+        ctx.globalAlpha = fade.getX(i) * visibility * Math.min(1, Math.max(0, (reach * 10 - ranges[pixel]) / 80))
         ctx.fillRect(x - particleSize / 2, y - .5, particleSize, 1)
         ctx.fillRect(x - .5, y - particleSize / 2, 1, particleSize)
       }
@@ -119,6 +142,7 @@ export default function SoftwareTown() {
       shown.copy(pending)
       radius = pendingRadius
       raster = data
+      original = data.frame.data.slice()
       previous = -1
       canvas.width = data.frame.width
       canvas.height = data.frame.height

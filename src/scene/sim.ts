@@ -54,6 +54,7 @@ export const sim = {
   next: 0,
   target: 0,
   hopT: -1, // 0..1 while hopping
+  pulseAge: 0, // replaying the town leaves the ball and story clock untouched
   landed: 99, // seconds since the last landing
   gemPos: INTRO_POS.clone(),
   /** Orientation while spinning; the cubes leave from it. */
@@ -159,6 +160,7 @@ export function tick(rawDt: number) {
   const dt = Math.min(rawDt, 0.05)
   sim.time += dt
   sim.landed += dt
+  sim.pulseAge += dt
   PATH.forEach((_, i) => {
     if (sim.leaveAt[i] < sim.backAt[i] && sim.time >= sim.backAt[i]) {
       sim.leaveAt[i] = Infinity
@@ -228,6 +230,7 @@ export function tick(rawDt: number) {
         sim.index = sim.next
         sim.hopT = -1
         sim.landed = 0
+        sim.pulseAge = 0
         sim.lift = 0
         sim.visited[sim.index] = true
         setView({ index: sim.index, moving: false, ...(back && { route: null }) })

@@ -4,6 +4,7 @@ import { Site } from './Site'
 import { Story } from './Story'
 import { followScroll, forward } from './scroll'
 import { advance, chooseRoute, tick, reducedMotion, markReady, sim, skip, start, useView } from './scene/sim'
+import { activeStyle, previewStyle, styles, type TownStyle } from './scene/pedorido/styles'
 import { Wire } from './site/Wire'
 import { world } from './site/figures'
 
@@ -34,6 +35,13 @@ const announce = (i: number) =>
 
 export default function App() {
   const { ready, phase, index, moving, skipped } = useView()
+  const [style, setStyle] = useState(activeStyle)
+  const [replay, setReplay] = useState(0)
+  const showStyle = (next: TownStyle) => {
+    previewStyle(next)
+    setStyle(next)
+    setReplay(n => n + 1)
+  }
   const stop = PATH[index]
   const ended = phase === 'playing' && !moving && !stop.next.length
   /** While the journey runs, scrolling moves along the road instead of down the page. */
@@ -66,7 +74,7 @@ export default function App() {
     if (!locked) return
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
-      if (e.target instanceof HTMLTextAreaElement) return
+      if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return
       const split = sim.phase === 'playing' && PATH[sim.index].asks === 'route'
       const space = e.key === ' ' && !(e.target instanceof HTMLButtonElement)
       if (split && e.key === 'ArrowUp') chooseRoute('ai')
@@ -133,8 +141,20 @@ export default function App() {
         </>
       )}
 
+      <div className="town-style" role="group" aria-label="Town appearance">
+        <select aria-label="Town style" value={style} onChange={e => showStyle(e.target.value as TownStyle)}>
+          {styles.map(name => <option key={name}>{name}</option>)}
+        </select>
+        {phase === 'playing' && stop.milestone && (
+          <button type="button" disabled={moving} onClick={() => showStyle(style)} title="Replay pulse" aria-label="Replay pulse">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" />
+            </svg>
+          </button>
+        )}
+      </div>
       {phase === 'playing' && stop.milestone && (
-        <div key={index} className="map-credit" data-final={!stop.next.length}>
+        <div key={index + '-' + replay} className="map-credit" data-final={!stop.next.length}>
             <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>{' · '}
             <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' · '}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{' · EU-DEM'}

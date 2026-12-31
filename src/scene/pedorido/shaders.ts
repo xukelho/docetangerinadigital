@@ -1,5 +1,5 @@
 // The intermediate drawing stores paper brightness, a surface ID and depth.
-// Only the drawing pass uses this encoding. The final image is monochrome.
+// Only the drawing pass uses this encoding. The presentation pass supplies the palette.
 export const vertex = /* glsl */ `
   uniform float heightScale;
   #ifndef TERRAIN
@@ -123,16 +123,27 @@ export const inkFragment = /* glsl */ `
     }
     float light = mix(1., surface.r, visibility) * (1. - ink * .5 * samplesPerPixel);
     // Keep a water mask so even a particle at the bridge edge is clipped.
-    gl_FragColor = vec4(light, abs(surface.g * 255. - 2.) < 0.5 ? light * visibility : 0., 0., visibility);
+    gl_FragColor = vec4(light, abs(surface.g * 255. - 2.) < 0.5 ? light * visibility : 0., step(2.5 / 255., surface.g), visibility);
   }
 `
 
 export const paperFragment = /* glsl */ `
   uniform sampler2D paper;
+  uniform vec3 groundColor, structureColor, lineColor;
+  uniform bool holographic;
   varying vec2 coord;
   void main() {
     vec4 ink = texture2D(paper, coord);
     float wash = smoothstep(.44, .85, coord.y) * .83;
-    gl_FragColor = vec4(vec3(mix(ink.r, 1., wash)), ink.a);
+    vec3 fill = mix(groundColor, structureColor, ink.b);
+    vec3 color = mix(lineColor, fill, ink.r);
+    float opacity = ink.a;
+    if (holographic) {
+      // The soft 8 m intersection travels across each surface with the sphere.
+      float glow = 4. * ink.a * (1. - ink.a);
+      color = mix(color, vec3(.12, .91, 1.), glow * .85);
+      opacity *= max(glow, mix(1., mix(.06, .33, ink.b), ink.r));
+    }
+    gl_FragColor = vec4(color, opacity * (1. - wash));
   }
 `

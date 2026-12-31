@@ -311,3 +311,34 @@ main:not([data-phase='idle']) .welcome { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .software-ball { transition: top 2s ease, width 2s ease; }
 }
+
+.town-style {
+  position: absolute;
+  z-index: 2;
+  right: max(1.5rem, env(safe-area-inset-right));
+  bottom: max(2rem, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  background: rgb(236 247 249 / .94);
+  border: 1px solid var(--tile-line);
+  border-radius: .65rem;
+}
+.town-style select, .town-style button {
+  background: transparent;
+  color: var(--ink);
+  font: 500 .8125rem var(--font-text);
+  height: 2.625rem;
+  padding-inline: .65rem;
+  border: none;
+  border-radius: .6rem;
+  cursor: pointer;
+}
+.town-style button { display: grid; place-items: center; width: 2.625rem; }
+.town-style :is(select, button):hover { background-color: #fff; }
+.town-style :focus-visible { outline: 2px solid var(--accent); }
+@media (max-width: 36rem) {
+  .town-style { top: max(.6rem, env(safe-area-inset-top)); left: .65rem; right: auto; bottom: auto; }
+  .town-style select { padding-inline: .25rem; font-size: .75rem; }
+  .journey .skip { right: .6rem; font-size: .75rem; }
+  .journey .story { top: 4rem; }
+}

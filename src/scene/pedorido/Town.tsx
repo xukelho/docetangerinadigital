@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
 import { positionView, resizeView } from './view'
-import { reducedMotion } from '../sim'
+import { sim, reducedMotion } from '../sim'
 import { buildModel } from './model'
 import { inkFragment, paperFragment, screenVertex } from './shaders'
 import { particleFragment, particleSize, particleVertex, riverParticles } from './current'
-import { pulseRadius } from './pulse'
+import { activeStyle, palette } from './styles'
+import { portion, pulseRadius } from './pulse'
 import { defaults } from './settings'
 import reliefUrl from './relief.bin?url'
 import banksUrl from './banks.png'
@@ -30,6 +31,11 @@ export function Town() {
       drawing: { value: drawing.texture },
       pixel: { value: new THREE.Vector2() },
       ...model.uniforms,
+      groundColor: { value: new THREE.Vector3() },
+      structureColor: { value: new THREE.Vector3() },
+      lineColor: { value: new THREE.Vector3() },
+      particleColor: { value: new THREE.Vector3() },
+      holographic: { value: false },
       particleSize: { value: particleSize },
       paper: { value: paper.texture },
       ratio: { value: 1 },
@@ -51,7 +57,7 @@ export function Town() {
       uniforms, vertexShader: particleVertex, fragmentShader: particleFragment,
       transparent: true, depthTest: false, depthWrite: false,
     })
-    return { camera, model, drawing, paper, uniforms, ink, quad, sheet, current, particles: riverParticles() }
+    return { styleKey: '', camera, model, drawing, paper, uniforms, ink, quad, sheet, current, particles: riverParticles() }
   }, [data, banks])
 
   useEffect(() => {
@@ -74,6 +80,16 @@ export function Town() {
     const radius = pulseRadius(aspect)
     map.sheet.visible = map.current.visible = radius > 0
     if (!radius) return
+    const key = activeStyle + sim.index
+    if (key !== map.styleKey) {
+      map.styleKey = key
+      const colors = palette(activeStyle, portion(sim.index))
+      u.groundColor.value.fromArray(colors.ground).divideScalar(255)
+      u.structureColor.value.fromArray(colors.structure).divideScalar(255)
+      u.lineColor.value.fromArray(colors.line).divideScalar(255)
+      u.particleColor.value.fromArray(colors.particle).divideScalar(255)
+      u.holographic.value = activeStyle === 'Holographic'
+    }
     if (radius !== u.sphereRadius.value) {
       u.sphereRadius.value = radius
       dirty.current = true
